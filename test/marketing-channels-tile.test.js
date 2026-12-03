@@ -129,6 +129,32 @@ test('a LocalViking schedule counts once as scheduled, never as a draft', () => 
   assert.deepEqual([row.sched, row.drafts, row.planned], [2, 0, 0]);
 });
 
+test('out-of-window Google checks and exception steps do not raise "planned steps with no post yet"', () => {
+  const today = '2026-12-03';
+  const past = (key, scheduled) => step(key, '2026-12-03', 'Google Business', 'Google Business update', { gbp: 'exception', scheduled_day: scheduled, state: { status: 'pending' } });
+  const exceptions = [1, 2, 3, 4, 5, 6, 7].map((n) => past(`step|gbp|nov-${n}`, '2026-11-13'));
+  const check = step('step|2026-11-30|Google Business|2026-11-30', '2026-12-03', 'Google Business', 'Google Business check (5–10 min)', { gbp: 'check', scheduled_day: '2026-11-30', state: { status: 'late' } });
+  const open = step('step|gbp|dec-10', '2026-12-10', 'Google Business', 'Google Business update', { gbp: 'exception', state: { status: 'pending' } });
+  const viking = step('gpt-localviking-a', '2026-12-04', 'Google Business - LocalViking', 'SCHEDULED GBP', { manual: true });
+  const campaign = { weeks: [{ steps: [...exceptions, check, open, viking] }], carried: { future: [], late: [], older: [] } };
+  const mix = {
+    window: { from: today, to: '2027-02-24', days: 84 },
+    items: [
+      { key: 'fb-old', day: '2026-11-20', channel: 'Facebook + Instagram', title: 'Old post', draft: false },
+      { key: 'fb-new', day: '2026-12-10', channel: 'Facebook + Instagram', title: 'New post', draft: false },
+      { key: 'em-old', day: '2026-11-01', channel: 'Squarespace email', title: 'Old email', draft: false },
+      { key: 'em-new', day: '2026-12-05', channel: 'Squarespace email', title: 'New email', draft: false }
+    ],
+    deliveries: 2, covered: [], superseded: []
+  };
+  const row = (key) => plain(load().mkChannels.build({ quarter_plan: { purpose_mix: mix }, campaign }, { placements: [], content: [] }, today)).rows.find((r) => r.key === key);
+  const gbp = row('gbp');
+  assert.deepEqual([gbp.sched, gbp.drafts, gbp.planned], [1, 0, 1]);
+  assert.deepEqual(gbp.flags.map((f) => f.text), ['1 planned step with no post yet']);
+  assert.equal(row('facebook').planned, 1);
+  assert.equal(row('email').planned, 1);
+});
+
 test('Next = the next booked item still to come: an email sent earlier today is not "next"', () => {
   const C = load().mkChannels;
   const s = { quarter_plan: plan() };
