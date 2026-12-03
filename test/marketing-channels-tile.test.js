@@ -115,7 +115,7 @@ test('each row counts its own channel\'s posts in today + 84 days (placements, n
   assert.deepEqual([...counts(row('linkedin')), row('linkedin').planned], [1, 0, 0, 1], 'generated 11 Nov step covered by GPT\'s 11 Nov post: its placement is not counted again; 18 Nov planned, no post yet');
   assert.deepEqual(row('linkedin').covered.map((c) => c.key), ['step|li-11-11']);
   assert.deepEqual(counts(row('email')), [2, 0, 2], 'Squarespace email = the content mix\'s sends');
-  assert.deepEqual(counts(row('gbp')), [1, 0, 0]);
+  assert.deepEqual([counts(row('gbp')), row('gbp').sent], [[0, 0, 0], 1], 'a ticked-done Google reminder is completed, not Scheduled');
   assert.deepEqual([counts(row('youtube')), row('youtube').next], [[2, 0, 0], '2026-11-17'], 'Shorts in the window from the content records; an earlier release is outside');
   assert.ok(mix.superseded.some((x) => x.key === 'gpt-fbig-11-25-old'), 'fixture: the replaced step is superseded');
 });
@@ -126,7 +126,29 @@ test('a LocalViking schedule counts once as scheduled, never as a draft', () => 
   const assembled = assemblePlan({ today: TODAY, campaign, campaignRows: [], statusIndex: {}, links: [], initiatives: [], quarters: [], actions: [], assets: [], txns: [], diary: [] });
   assert.equal(assembled.purpose_mix.items.some((x) => String(x.key).startsWith('gpt-localviking-')), false);
   const row = plain(load().mkChannels.build({ quarter_plan: assembled, campaign }, { placements: [], content: [] }, TODAY)).rows.find((r) => r.key === 'gbp');
-  assert.deepEqual([row.sched, row.drafts, row.planned], [2, 0, 0]);
+  assert.deepEqual([row.sched, row.drafts, row.planned, row.sent], [1, 0, 0, 1], 'the LocalViking schedule is the only Scheduled item; the ticked reminder is completed');
+});
+
+test('a completed Hay Woods reminder counts as published, never as Scheduled', () => {
+  const today = '2026-12-03';
+  const hay = step('step|gbp|2027-01-02|/photographic-workshops-near-me/woodland-photography-walk-hay-woods', '2026-12-11', 'Google Business', 'Google Business update', {
+    gbp: 'exception', state: { status: 'done', evidence: 'LocalViking 5oywkdmk, published 3 Dec 00:05 and verified on Google Maps' }
+  });
+  const viking = step('gpt-localviking-5oywkdmk', '2026-12-03', 'Google Business - LocalViking', 'SCHEDULED GBP', { manual: true });
+  const fbDone = { key: 'fb-done', day: '2026-12-08', channel: 'Facebook + Instagram', title: 'Published post', code: 'done' };
+  const emDone = { key: 'em-done', day: '2026-12-09', channel: 'Squarespace email', title: 'Sent email', code: 'done' };
+  const campaign = { weeks: [{ steps: [hay, viking] }], carried: { future: [], late: [], older: [] } };
+  const mix = { window: { from: today, to: '2027-02-24', days: 84 }, items: [fbDone, emDone], deliveries: 0, covered: [], superseded: [] };
+  const boardDone = { placements: [{ step_key: 'fb-done', placement: 'facebook_feed', planned_at: '2026-12-08T09:00:00Z', status: st('done') }], content: [] };
+  const rows = plain(load().mkChannels.build({ quarter_plan: { purpose_mix: mix }, campaign }, boardDone, today)).rows;
+  const gbp = rows.find((r) => r.key === 'gbp');
+  const fb = rows.find((r) => r.key === 'facebook');
+  const em = rows.find((r) => r.key === 'email');
+  assert.deepEqual([gbp.sched, gbp.drafts, gbp.planned, gbp.sent], [1, 0, 0, 1]);
+  assert.equal(gbp.items.find((i) => i.bucket === 'sent').key, hay.key);
+  assert.equal(fb.items.find((i) => i.ref === 'fb-done').bucket, 'sent');
+  assert.equal(em.items.find((i) => i.key === 'em-done').bucket, 'sent');
+  assert.equal(gbp.flags.some((f) => f.kind === 'planned'), false);
 });
 
 test('out-of-window Google checks and exception steps do not raise "planned steps with no post yet"', () => {
@@ -208,7 +230,7 @@ test('gap flags per channel: LinkedIn planned steps with no post; Google Busines
   assert.deepEqual(flags('linkedin'), ['1 planned step with no post yet', 'nothing after Wed 11 Nov']);
   assert.match(m.rows.find((r) => r.key === 'linkedin').flags[0].tip, /nothing created on this platform yet/);
   const gb = m.rows.find((r) => r.key === 'gbp');
-  assert.deepEqual([gb.sched, gb.next, flags('gbp')], [1, '2026-11-13', ['nothing after Fri 13 Nov']]);
+  assert.deepEqual([gb.sched, gb.next, flags('gbp')], [0, null, ['nothing after Fri 13 Nov']], 'the 13 Nov reminder is ticked done, so it is not Scheduled and does not set Next');
   assert.match(gb.flags[0].tip, /No booked or approved-waiting item for 35 days \(Fri 13 Nov → Fri 18 Dec\)/);
   assert.deepEqual(flags('facebook'), ['nothing Fri 20 Nov → Fri 18 Dec'], 'the 27 Nov draft does not cover the stretch');
   assert.deepEqual(flags('instagram'), ['nothing Fri 20 Nov → Fri 18 Dec']);
