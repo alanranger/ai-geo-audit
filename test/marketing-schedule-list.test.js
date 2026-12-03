@@ -181,6 +181,21 @@ test('Google Business weekly review: a GPT task in Tasks & reminders only; Due /
   assert.match(L.tasksHtml(m, opts(), e), /Weekly Google Business review · owner GPT · next: Review latest posts and reviews · <span class="mkl-st mini mkl-prep"[^>]*><i>📋<\/i>Due/);
 });
 
+test('a LocalViking schedule is a post-plan row: Scheduled, with its provider link, and not a reminder', () => {
+  const { win } = load();
+  const L = win.mkScheduleList;
+  const item = {
+    id: 'gbp|gpt-localviking-x', row: 'gbp', key: 'gpt-localviking-x|gbp', step_key: 'gpt-localviking-x', title: 'Photo editing software', short: 'Photo editing', day: '2026-11-12', state: 'sch',
+    raw: { gbp: 'scheduled', planned_at: '2026-11-12T00:04:00Z', status: { code: 'scheduled', when: 'Scheduled Thu 12 Nov 12:04am', link: 'https://localviking.com/locations/8lg1rwml/local_posts/x/edit', evidence: 'LocalViking schedule. Not a published post.' } }
+  };
+  const e = env(L);
+  const html = L.listHtml(model([item]), opts(), e);
+  assert.match(html, /Photo editing software/);
+  assert.match(html, /Scheduled/);
+  assert.match(html, /localviking.com/);
+  assert.equal(L.tasksHtml(model([item]), opts(), e).includes('Photo editing'), false);
+});
+
 test('An Outlook note Alan deferred reads "Deferred by Alan · date" (neutral), never In preparation / Late / Needs approval; the schedule title is used', async () => {
   const { taskStatus } = await import('../lib/marketing/delivery-status.mjs');
   const step = { key: 'step|2026-11-09|Outlook personal notes|2026-11-09', channel: 'Outlook personal notes', title: 'older stored title', day: '2026-11-09', done: false };

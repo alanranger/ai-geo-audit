@@ -193,7 +193,7 @@ test('OAuth callback (mocked): Page token stored encrypted, never in a response 
   const status = JSON.parse(out.status).connection;
   assert.deepEqual([status.state, status.page_name, status.ig_username], ['connected', 'Alan Ranger Photography', 'alanrangerphoto']);
   assert.equal(out.collected.json.ok, true);
-  assert.equal(out.collected.json.results.length, 5);
+  assert.equal(out.collected.json.results.length, 6);
   assert.ok(repo.t.social_posts.length === 3 && repo.t.social_account_daily.length >= 3);
   const s = JSON.parse(out.summary);
   assert.equal(tile(s, 'facebook').state, 'live');
