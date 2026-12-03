@@ -155,6 +155,46 @@ test('out-of-window Google checks and exception steps do not raise "planned step
   assert.equal(row('email').planned, 1);
 });
 
+test('live GBP reminders are covered when a LocalViking schedule has the same page URL', () => {
+  const today = '2026-12-03';
+  const reminder = (key, day) => step(key, day, 'Google Business', 'Google Business update', { gbp: 'exception', state: { status: 'pending' } });
+  const sched = (id, day, path, extra = {}) => step(`gpt-localviking-${id}`, day, 'Google Business - LocalViking', 'SCHEDULED GBP', { manual: true, featured: path ? [{ url: `https://www.alanranger.com${path}` }] : [], ...extra });
+  const reminders = [
+    ['step|gbp|2027-01-02|/photographic-workshops-near-me/woodland-photography-walk-hay-woods', '2026-12-11'],
+    ['step|gbp|2027-01-22|/photographic-workshops-near-me/lake-district-photography-workshop-winter', '2026-12-18'],
+    ['step|gbp|2027-01-09|/photographic-workshops-near-me/chesterton-windmill-sunset-workshop-202701', '2026-12-18'],
+    ['step|gbp|2027-01-10|/photographic-workshops-near-me/secrets-of-woodland-photography-masterclass-winter', '2026-12-18'],
+    ['step|gbp|2027-01-11|/beginners-photography-lessons/camera-courses-for-beginners-coventry-wc34j', '2026-12-25'],
+    ['step|gbp|2027-01-12|/beginners-photography-lessons/lightroom-photo-editing-classes-wk1-xx94r', '2026-12-25'],
+    ['step|gbp|2027-01-13|/beginners-photography-lessons/camera-courses-for-beginners-coventry-bds4t', '2026-12-25'],
+    ['step|gbp|2027-02-02|/photographic-workshops-near-me/date-only-walk', '2026-12-20']
+  ];
+  const posts = [
+    sched('533kpv7y', '2026-12-23', '/photographic-workshops-near-me/lake-district-photography-workshop-winter'),
+    sched('l137p2o6', '2026-12-10', '/photographic-workshops-near-me/chesterton-windmill-sunset-workshop-202701'),
+    sched('lr460dnm', '2026-12-11', '/photographic-workshops-near-me/secrets-of-woodland-photography-masterclass-winter'),
+    sched('l8j4pgym', '2026-12-12', '/beginners-photography-lessons/camera-courses-for-beginners-coventry-wc34j'),
+    sched('5e8e61jx', '2026-12-13', '/beginners-photography-lessons/lightroom-photo-editing-classes-wk1-xx94r'),
+    sched('z2wvp72m', '2026-12-14', '/beginners-photography-lessons/camera-courses-for-beginners-coventry-bds4t'),
+    sched('nodateurl', '2026-12-20', '', { brief: 'Event on 2 February 2027. No page link in this brief.' })
+  ];
+  const campaign = { weeks: [{ steps: [...reminders.map(([k, d]) => reminder(k, d)), ...posts] }], carried: { future: [] } };
+  const mix = { window: { from: today, to: '2027-02-24', days: 84 }, items: [], deliveries: 0, covered: [], superseded: [] };
+  const gbp = plain(load().mkChannels.build({ quarter_plan: { purpose_mix: mix }, campaign }, { placements: [], content: [] }, today)).rows.find((r) => r.key === 'gbp');
+  const by = Object.fromEntries(gbp.covered.map((c) => [c.key, c.covered_by]));
+  assert.deepEqual([gbp.sched, gbp.drafts, gbp.planned], [7, 0, 1]);
+  assert.equal(gbp.flags.find((f) => f.kind === 'planned').text, '1 planned step with no post yet');
+  assert.equal(gbp.items.find((i) => i.bucket === 'planned').key, reminders[0][0]);
+  assert.equal(by[reminders[1][0]], 'gpt-localviking-533kpv7y');
+  assert.equal(by[reminders[2][0]], 'gpt-localviking-l137p2o6');
+  assert.equal(by[reminders[3][0]], 'gpt-localviking-lr460dnm');
+  assert.equal(by[reminders[4][0]], 'gpt-localviking-l8j4pgym');
+  assert.equal(by[reminders[5][0]], 'gpt-localviking-5e8e61jx');
+  assert.equal(by[reminders[6][0]], 'gpt-localviking-z2wvp72m');
+  assert.equal(by[reminders[7][0]], 'gpt-localviking-nodateurl');
+  assert.equal(by[reminders[0][0]], undefined);
+});
+
 test('Next = the next booked item still to come: an email sent earlier today is not "next"', () => {
   const C = load().mkChannels;
   const s = { quarter_plan: plan() };
