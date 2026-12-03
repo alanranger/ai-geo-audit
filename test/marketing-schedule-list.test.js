@@ -20,7 +20,7 @@ function load(storeInit = {}) {
   const document = { getElementById: () => null, addEventListener: (t, fn) => listeners.push([t, fn]), createElement: () => ({}), head: { appendChild: () => {}, insertAdjacentHTML: () => {} } };
   const ctx = vm.createContext({ window: win, document, localStorage: win.localStorage, Intl, Date: FixedDate, Number, String, Map, Set, JSON, Math, Promise, Array, Object, console, encodeURIComponent, setTimeout, MutationObserver: class { observe() {} } });
   for (const f of ['../lib/marketing-schedule-model.js', '../lib/marketing-schedule-list.js', '../lib/marketing-schedule.js']) vm.runInContext(fs.readFileSync(new URL(f, import.meta.url), 'utf8'), ctx);
-  return { win, store, listeners };
+  return { win, store, listeners, ctx };
 }
 const email = (key, title, at, people, state = 'sch') => ({ id: `email|${key}`, row: 'email', key, record_key: key, title, short: title, day: at.slice(0, 10), time: at.slice(11, 16), people, state, draft: false, raw: { planned_at: at, delivery: { aud: { people, business_copy: 1, sends: people + 1 } } } });
 const THU = [
@@ -181,19 +181,42 @@ test('Google Business weekly review: a GPT task in Tasks & reminders only; Due /
   assert.match(L.tasksHtml(m, opts(), e), /Weekly Google Business review · owner GPT · next: Review latest posts and reviews · <span class="mkl-st mini mkl-prep"[^>]*><i>📋<\/i>Due/);
 });
 
-test('a LocalViking schedule is a post-plan row: Scheduled, with its provider link, and not a reminder', () => {
-  const { win } = load();
+test('the real plan shows one Google Business line per day, and a recorded failure stays its own row', () => {
+  const { win, ctx } = load();
+  vm.runInContext(fs.readFileSync(new URL('../lib/marketing-delivery.js', import.meta.url), 'utf8'), ctx);
+  const sched = (id, day, title) => ({
+    key: `gpt-localviking-${id}`, channel: 'Google Business - LocalViking', step: `SCHEDULED GBP: ${title}`,
+    day, scheduled_day: day, brief: '', state: { status: 'pending' },
+    gbp_schedule: { title, day, at: `${day}T00:04:00.000Z`, url: `https://localviking.com/locations/8lg1rwml/local_posts/${id}/edit` }
+  });
+  const steps = [
+    sched('a', '2026-12-04', 'Photo editing software'),
+    sched('b', '2026-12-04', 'Winter light'),
+    sched('c', '2026-12-05', 'Macro walk'),
+    { ...sched('bad', '2026-12-04', 'Rejected offer'), state: { status: 'failed', reason: 'provider rejected the post' } },
+    { key: 'gpt-zoom', channel: 'Facebook + Instagram', step: 'Post: Zoom workshop', day: '2026-12-04', scheduled_day: '2026-12-04', brief: '', state: { status: 'pending' } }
+  ];
+  const items = win.mkDeliveryItems({ meter: { deliveries: [], step_tags: {} } }, { campaign: { weeks: [{ week: '2026-11-30', steps }], ticks: {}, campaigns: [] } });
+  assert.equal(items.filter((x) => String(x.key).startsWith('gpt-localviking-')).length, 4);
+  const m = win.mkScheduleModel.build({ items, today: '2026-12-03' });
+  const titles = m.items.filter((x) => x.raw?.gbp === 'summary').map((x) => x.title).sort().join(' | ');
+  assert.equal(titles, 'Google Business: 1 scheduled | Google Business: 2 scheduled');
+  assert.equal(m.items.filter((x) => String(x.step_key || '').startsWith('gpt-localviking-')).length, 1);
   const L = win.mkScheduleList;
-  const item = {
-    id: 'gbp|gpt-localviking-x', row: 'gbp', key: 'gpt-localviking-x|gbp', step_key: 'gpt-localviking-x', title: 'Photo editing software', short: 'Photo editing', day: '2026-11-12', state: 'sch',
-    raw: { gbp: 'scheduled', planned_at: '2026-11-12T00:04:00Z', status: { code: 'scheduled', when: 'Scheduled Thu 12 Nov 12:04am', link: 'https://localviking.com/locations/8lg1rwml/local_posts/x/edit', evidence: 'LocalViking schedule. Not a published post.' } }
-  };
-  const e = env(L);
-  const html = L.listHtml(model([item]), opts(), e);
-  assert.match(html, /Photo editing software/);
-  assert.match(html, /Scheduled/);
-  assert.match(html, /localviking.com/);
-  assert.equal(L.tasksHtml(model([item]), opts(), e).includes('Photo editing'), false);
+  const range = { range: { from: '2026-11-30', to: '2026-12-06' }, channel: 'all' };
+  const html = L.listHtml(m, range, env(L));
+  assert.equal((html.match(/Google Business: \d+ scheduled/g) || []).length, 2);
+  assert.equal((html.match(/localviking.com\/locations\/8lg1rwml\/calendar/g) || []).length, 2);
+  assert.doesNotMatch(html, /Photo editing|Winter light|Macro walk/);
+  assert.match(html, /local_posts\/bad\/edit/);
+  assert.match(html, /Rejected offer/);
+  assert.match(html, /✖<\/i>Rejected/);
+  assert.match(html, /Zoom workshop/);
+  assert.equal(L.tasksHtml(m, range, env(L)).includes('Photo editing'), false);
+  const days = win.mkScheduleLayout(m, 'days');
+  assert.equal((days.match(/Google Business: \d+ scheduled/g) || []).length, 2);
+  assert.match(days, /localviking.com\/locations\/8lg1rwml\/calendar/);
+  assert.match(days, /Rejected offer/);
 });
 
 test('An Outlook note Alan deferred reads "Deferred by Alan · date" (neutral), never In preparation / Late / Needs approval; the schedule title is used', async () => {
