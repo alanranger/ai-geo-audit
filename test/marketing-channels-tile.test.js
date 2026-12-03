@@ -120,6 +120,15 @@ test('each row counts its own channel\'s posts in today + 84 days (placements, n
   assert.ok(mix.superseded.some((x) => x.key === 'gpt-fbig-11-25-old'), 'fixture: the replaced step is superseded');
 });
 
+test('a LocalViking schedule counts once as scheduled, never as a draft', () => {
+  const viking = step('gpt-localviking-abc', '2026-11-20', 'Google Business - LocalViking', 'SCHEDULED GBP: Editing', { manual: true });
+  const campaign = { weeks: [{ week: '2026-11-16', steps: [gbpStep, viking] }], carried: { future: [], late: [], older: [] }, campaigns: [] };
+  const assembled = assemblePlan({ today: TODAY, campaign, campaignRows: [], statusIndex: {}, links: [], initiatives: [], quarters: [], actions: [], assets: [], txns: [], diary: [] });
+  assert.equal(assembled.purpose_mix.items.some((x) => String(x.key).startsWith('gpt-localviking-')), false);
+  const row = plain(load().mkChannels.build({ quarter_plan: assembled, campaign }, { placements: [], content: [] }, TODAY)).rows.find((r) => r.key === 'gbp');
+  assert.deepEqual([row.sched, row.drafts, row.planned], [2, 0, 0]);
+});
+
 test('Next = the next booked item still to come: an email sent earlier today is not "next"', () => {
   const C = load().mkChannels;
   const s = { quarter_plan: plan() };

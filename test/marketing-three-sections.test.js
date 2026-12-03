@@ -1,7 +1,7 @@
 ﻿/**
  * Marketing tab three sections (QUESTION-2026-11-08 waiting / planned / results):
  *  - Results: one row per post (FB / IG / Story of the same step grouped), emails only with provider evidence, and
- *    unknown figures stay unknown ("tomorrow" / "collecting" / "Mon entry" / "—"), never 0;
+ *    unknown figures stay unknown ("collecting" / "awaiting manual entry" / "—"), never 0;
  *  - Waiting on you: Alan-only (GPT / Claude-owned actions, superseded / cancelled items never listed).
  */
 import test from 'node:test';
@@ -91,7 +91,7 @@ test('results: shortWhat keeps at most six words', () => {
   assert.equal(shortWhat('Lightroom course starts Thu'), 'Lightroom course starts Thu');
 });
 
-test('results cells: unknown is never 0 (collecting / Mon entry / —); sent rows never say "tomorrow"', () => {
+test('results cells: unknown is never 0 (collecting / awaiting manual entry / —); sent rows never say "tomorrow"', () => {
   const C = browser(['marketing-results.js']).mkResultsCells;
   const email = { kind: 'email', sent_to: 311, opened: null, clicked: null, opens_state: 'collecting', channels: [{ ch: 'email' }] };
   assert.equal(strip(C.openedCell(email)), 'collecting');
@@ -106,8 +106,8 @@ test('results cells: unknown is never 0 (collecting / Mon entry / —); sent row
   assert.equal(strip(C.reactCell(post)), '1·1 · collecting');
   assert.equal(strip(C.openedCell(post)), '—');
   const li = { kind: 'social', channels: [{ ch: 'linkedin', reach: null, likes: null, comments: null }] };
-  assert.equal(strip(C.reachCell(li)), 'Mon entry');
-  assert.equal(strip(C.reactCell(li)), 'Mon entry');
+  assert.equal(strip(C.reachCell(li)), 'awaiting manual entry');
+  assert.equal(strip(C.reactCell(li)), 'awaiting manual entry');
 });
 
 /* ---------- correction 1: bookings after, titles ---------- */
@@ -220,6 +220,43 @@ test('Results: a placement GPT recorded as published is a post row (joined to it
   const collected = [{ channel: 'linkedin', post_id: 'li1', permalink: 'https://www.linkedin.com/feed/update/urn:li:activity:7525483905408335872', posted_at: '2026-11-09T09:06:00Z', title: 'x', reach: 120 }];
   const joined = placementRows(pl, collected, { rows: [], replaced: new Set() }, []);
   assert.equal(joined[0].reach, 120, 'collected figures used when the permalink matches');
+});
+
+test('Zoom: the page_post id joins the bare Facebook placement, one row, failure kept as history', () => {
+  const pl = [{ step_key: 'alan-121-2026-12-02-zoom-ig', placement: 'facebook_feed', provider_id: '1742253950791851', planned_at: '2026-12-02T18:30:00Z', actual_at: '2026-12-03T09:24:00Z', public_caption: 'Want more from the camera you already own?', evidence: [{ note: 'FAILED then published' }] }];
+  const posts = [{ channel: 'facebook', post_id: '123643047672628_1742253950791851', posted_at: '2026-12-03T09:24:22Z', title: 'Want more from the camera you already own?', reach: 10, views: 13, clicks: 0, source: 'api', collected_at: '2026-12-03T12:36:00Z' }];
+  const evidenced = { rows: [], replaced: new Set() };
+  const placed = placementRows(pl, posts, evidenced, []);
+  assert.equal(placed[0].reach, 10);
+  assert.equal(placed[0].clicks, 0);
+  assert.equal(placed[0].fail_note, 'failed 2 Dec 18:30, recovered 3 Dec 09:24');
+  const rows = postRows(posts, { rows: placed, replaced: evidenced.replaced });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].channels.filter((c) => c.ch === 'facebook').length, 1);
+  assert.equal(rows[0].status.code, 'published');
+});
+
+test('one Facebook chip per step: the chip with figures wins, the story stays its own chip', () => {
+  const evidenced = { replaced: new Set(), rows: [
+    { channel: 'facebook', post_id: 'placement:bf', posted_at: '2026-11-27T18:30:00Z', title: 'Black Friday', reach: null, step_key: 'gpt-8w-social-2026-11-27-fbig', placement: 'feed', source: 'evidence' },
+    { channel: 'facebook', post_id: '123_1735987561418490', posted_at: '2026-11-27T18:30:00Z', title: 'Black Friday', reach: 40, views: 50, step_key: 'gpt-8w-social-2026-11-27-fbig', placement: 'feed', source: 'api' },
+    { channel: 'instagram', post_id: 'story1', posted_at: '2026-11-27T18:31:00Z', title: 'Black Friday', reach: 16, views: 22, media_type: 'STORY', step_key: 'gpt-8w-social-2026-11-27-fbig', placement: 'story', source: 'api' }
+  ] };
+  const row = postRows([], evidenced)[0];
+  const fb = row.channels.filter((c) => c.ch === 'facebook');
+  assert.equal(fb.length, 1);
+  assert.equal(fb[0].reach, 40);
+  assert.equal(row.channels.filter((c) => c.ch === 'story').length, 1);
+});
+
+test('RPS LinkedIn entry attaches by the share id on the placement', () => {
+  const pl = [{ step_key: 'alan-121-2026-12-02-rps-li', placement: 'linkedin_feed', provider_id: 'urn:li:share:7526419781638430720', actual_at: '2026-12-02T10:00:00Z', public_caption: '', assets: { editorial: { topic: 'RPS mentoring' } }, evidence: [] }];
+  const posts = [{ channel: 'linkedin', post_id: 'li:7526419781638430720', posted_at: '2026-12-02T10:00:00Z', title: 'RPS', reach: 15, source: 'gpt', collected_at: '2026-12-03T09:00:00Z', entered_by: 'GPT' }];
+  const joined = placementRows(pl, posts, { rows: [], replaced: new Set() }, []);
+  assert.equal(joined[0].reach, 15);
+  assert.equal(joined[0].collected_at, '2026-12-03T09:00:00Z');
+  assert.equal(joined[0].entered_by, 'GPT');
+  assert.equal(joined[0].topic, 'RPS mentoring');
 });
 
 

@@ -17,7 +17,7 @@ test('a LocalViking row is a schedule: matched title, London time, provider link
   assert.equal(g.title, '2027 Photo Editing Software: Which One is Right for You');
   assert.equal(g.day, '2026-12-04');
   assert.equal(g.at, '2026-12-04T00:04:00.000Z');
-  assert.match(g.url, /localviking.com\/locations\/8lg1rwml\/local_posts\/lvj8d2ym/);
+  assert.equal(g.url, 'https://localviking.com/locations/8lg1rwml/local_posts/lvj8d2ym/edit');
   assert.equal(g.type, null);
   assert.equal(g.matched, true);
 });

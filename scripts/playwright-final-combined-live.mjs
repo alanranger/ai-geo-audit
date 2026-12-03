@@ -84,7 +84,7 @@ async function threeSections(page) {
   check('3S: Results Norfolk 311 at 17:00', has(/17:00.*311/), res.find((r) => /311/.test(r)));
   check('3S: Results Creative 231 at 17:00', has(/17:00.*231/), res.find((r) => /231/.test(r)));
   check('3S: Results FB / IG / Story grouped + LinkedIn row', has(/FB\s*IG\s*Story/) && has(/LinkedIn/), res.filter((r) => /FB|LinkedIn/.test(r)).slice(0, 3).join(' || '));
-  check('3S: unknown never 0 (tomorrow / Mon entry shown)', has(/tomorrow/) && has(/Mon entry|collecting/));
+  check('3S: unknown never 0 (awaiting manual entry shown)', has(/awaiting manual entry|collecting/));
   const wait = await page.$$eval('#mk-waiting tbody tr', (rows) => rows.map((r) => r.innerText.replace(/\s+/g, ' ')));
   check('3S: Waiting on you Alan-only, no superseded / cancelled / not needed, no "post it"', !wait.some((r) => /superseded|cancelled|not needed|post it|Copy caption/i.test(r)), wait.join(' || '));
   return { res, wait };
