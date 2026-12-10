@@ -11,7 +11,7 @@ export const config = { runtime: 'nodejs', maxDuration: 60 };
 import { createClient } from '@supabase/supabase-js';
 import { sendJson } from '../../lib/ceo-weekly/shared.js';
 
-const TOOLS = new Set(['schema-tools', 'chat-ingest', 'shared-resources-sync']);
+const TOOLS = new Set(['schema-tools', 'chat-ingest', 'shared-resources-sync', 'blog-schema-daily']);
 const MAX_LIST = 1000;
 const VERIFY_SLACK_MS = 5 * 60000;
 
