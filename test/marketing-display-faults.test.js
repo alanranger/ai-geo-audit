@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { isInactivePlacement } from '../lib/marketing/delivery-status.mjs';
+import { isInactivePlacement, placementStatus } from '../lib/marketing/delivery-status.mjs';
 import { storyTasks } from '../lib/marketing/delivery-status-board.mjs';
 
 function browser(files) {
@@ -85,6 +85,56 @@ test('a live story with no PNG still produces a task (PNG is not a hide-guard)',
   const [t] = storyTasks([row], titles, new Map(), { now: Date.parse('2026-12-10T12:00:00Z') });
   assert.equal(t.type, 'story_publish');
   assert.equal(t.png, null);
+});
+
+test('placementStatus treats platform_state cancelled even when stage is still preview_review', () => {
+  const s = placementStatus({
+    placement: 'facebook_feed', stage: 'preview_review', platform_state: 'cancelled',
+    planned_at: '2026-12-14T12:30:00Z', assets: { editorial: { provider_schedule_eligible_at: '2026-11-15T12:30:00Z' } }
+  }, { now: Date.parse('2026-12-10T12:00:00Z') });
+  assert.equal(s.code, 'cancelled');
+});
+
+const PNM = 'gpt-8w-social-2026-12-14-fbig';
+const pnmItem = (ch) => ({
+  channel: ch, key: `${PNM}|${ch}`, title: 'Pick n Mix Kick-Starter', step: 'PnM',
+  planned: '2026-12-14', planned_at: null, status: 'prep', done_at: null
+});
+const pnmPl = (placement, extra = {}) => ({
+  step_key: PNM, placement, planned_at: '2026-12-14T12:30:00Z', stage: 'preview_review',
+  platform_state: extra.platform_state || 'cancelled', status: extra.status || st('waiting_window')
+});
+
+test('all-cancelled campaign step produces no schedule card', () => {
+  const win = browser(['../lib/marketing-schedule-model.js']);
+  const placements = [pnmPl('facebook_feed'), pnmPl('instagram_feed'), pnmPl('instagram_story', { status: st('story_ready') })];
+  const m = win.mkScheduleModel.build({ items: [pnmItem('facebook'), pnmItem('instagram')], placements, today: '2026-12-10' });
+  assert.equal(m.items.filter((x) => x.step_key === PNM && x.state !== 'resolved').length, 0);
+});
+
+test('campaign step with no placements still produces a card', () => {
+  const win = browser(['../lib/marketing-schedule-model.js']);
+  const m = win.mkScheduleModel.build({ items: [pnmItem('facebook'), pnmItem('instagram')], placements: [], today: '2026-12-10' });
+  const row = m.items.find((x) => x.step_key === PNM && x.row === 'fbig');
+  assert.ok(row);
+  assert.notEqual(row.state, 'resolved');
+});
+
+test('cancelled story with active feeds labels Facebook · Instagram without Story', () => {
+  const win = browser(['../lib/marketing-schedule-model.js', '../lib/marketing-schedule-list.js']);
+  const placements = [
+    pnmPl('facebook_feed', { platform_state: 'scheduled', status: st('scheduled', { link: 'https://facebook.com/p' }) }),
+    pnmPl('instagram_feed', { platform_state: 'scheduled', status: st('scheduled', { link: 'https://instagram.com/p' }) }),
+    pnmPl('instagram_story', { platform_state: 'cancelled', status: st('cancelled') })
+  ];
+  const m = win.mkScheduleModel.build({ items: [pnmItem('facebook'), pnmItem('instagram')], placements, today: '2026-12-10' });
+  const html = win.mkScheduleList.listHtml(m, { range: { from: '2026-12-10', to: '2026-12-20' }, channel: 'all' }, {
+    status: (x) => win.mkScheduleList.statusOf(x, { board: { placements } }),
+    board: { placements }
+  });
+  assert.match(html, /Facebook · Instagram/);
+  assert.doesNotMatch(html, /Facebook · Instagram · Story/);
+  assert.ok(m.items.some((x) => x.step_key === PNM && x.row === 'fbig' && x.state !== 'resolved'));
 });
 
 test('cancelled feed placement produces no schedule row', () => {

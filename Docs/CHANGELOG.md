@@ -2,6 +2,14 @@
 
 All notable changes to the AI GEO Audit Dashboard project will be documented in this file.
 
+## [2026-12-10] - Hide campaign cards when every board placement is cancelled (Q1035)
+
+**Problem:** PnM Kick-Starter still showed on 14 Dec after GPT set all three `platform_state` values to `cancelled`. `stage` stays `preview_review` (CHECK), the board payload omitted `platform_state`, and `placementStatus` treated those rows as waiting-window / story-ready.
+
+**Change:** `placementStatus` returns cancelled from `isInactivePlacement` (includes `platform_state`). The board sends `platform_state` and `stage`. Campaign cards whose existing placements for that channel are all inactive are resolved (hidden). Channels tile does not count them as unplaced planned work. Story stays off the label when the story row exists and is inactive.
+
+**Tests:** `test/marketing-display-faults.test.js`; Playwright live after deploy. Cache-buster `?v=disp-20261210b`.
+
 ## [2026-12-10] - Marketing schedule: placement day, inactive rows hidden, channel label from real feeds (Q1018)
 
 **Problem:** Property FB/IG sat on the campaign day (14 Dec) instead of the board `planned_at` (4 Jan 2027). Cancelled story rows still produced “Post Instagram Story” tasks. Critique cards always read “Facebook · Instagram · Story” with one collapsed link.

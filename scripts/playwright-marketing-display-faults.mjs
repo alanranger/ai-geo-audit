@@ -20,7 +20,9 @@ const LOCAL_FILES = [
 const PNM = /Post Instagram Story:.*Pick n Mix Kick-Starter/i;
 const CRITIQUE = /gpt-photo-critique-2026-12-/;
 const PROPERTY = 'gpt-commercial-2026-12-14-property';
+const PNM_STEP = 'gpt-8w-social-2026-12-14-fbig';
 const keyOf = (row) => `${row.id}|${row.title}|${row.channel}|${row.badge}`;
+let pnmBoard = [];
 
 async function localRoutes(page) {
   for (const f of LOCAL_FILES) {
@@ -42,6 +44,11 @@ async function openList(page) {
     return r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"dry_run":true}' });
   });
   if (MODE === 'after-local') await localRoutes(page);
+  page.on('response', async (res) => {
+    if (!/action=delivery-status/.test(res.url()) || !res.ok()) return;
+    const j = await res.json().catch(() => null);
+    if (j?.placements) pnmBoard = (j.placements || []).filter((p) => p.step_key === PNM_STEP);
+  });
   await page.goto(`${BASE}/audit-dashboard.html#marketing`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#mk-schedule .mkl-row, #mk-schedule .mkl-tasks', { timeout: 150000 });
   await page.waitForFunction(() => !/Loading the week plan|Loading the list/.test(document.querySelector('#mk-schedule')?.textContent || ''), null, { timeout: 150000 });
@@ -77,6 +84,13 @@ function checkAfter(snap, before) {
   const pnmTasks = snap.tasks.filter((t) => PNM.test(t));
   if (pnmTasks.length) notes.push(`PnM Kick-Starter story task still present (GPT cancel not landed): ${pnmTasks[0]}`);
   else notes.push('no PnM Kick-Starter story task');
+  const pnmCards = snap.rows.filter((r) => r.id.includes(PNM_STEP));
+  assert.equal(pnmCards.length, 0, `PnM campaign card still shown: ${JSON.stringify(pnmCards)}`);
+  notes.push('no PnM 14 Dec campaign card');
+  if (pnmBoard.length) {
+    notes.push(`board ${pnmBoard.map((p) => `${p.placement}:${p.platform_state || 'no-platform_state'}/${p.status?.code}`).join(', ')}`);
+    assert.ok(pnmBoard.every((p) => p.platform_state === 'cancelled' || p.status?.code === 'cancelled'), 'dashboard must see platform_state cancelled, not only stage');
+  }
 
   const critique = snap.rows.filter((r) => CRITIQUE.test(r.id) && r.id.startsWith('fbig|'));
   assert.equal(critique.length, 5, `five critique FB/IG cards, got ${critique.length}: ${critique.map((r) => r.id).join(', ')}`);
@@ -117,8 +131,8 @@ console.log(`${MODE}: ${snap.rows.length} rows, ${snap.tasks.length} tasks → $
 console.log('scripts', (snap.scripts || []).join(' | '));
 
 if (MODE === 'after' || MODE === 'after-local') {
-  const beforePath = path.join(OUT, 'marketing-display-faults-before-snapshot.json');
-  const altBefore = path.join(OUT, 'q1018-schedule-before.json');
+  const beforePath = path.join(OUT, 'q1035-schedule-before.json');
+  const altBefore = path.join(OUT, 'marketing-display-faults-after-snapshot.json');
   const before = fs.existsSync(beforePath) ? JSON.parse(fs.readFileSync(beforePath, 'utf8'))
     : (fs.existsSync(altBefore) ? JSON.parse(fs.readFileSync(altBefore, 'utf8')) : null);
   const { pnmStillThere, notes } = checkAfter(snap, before);
