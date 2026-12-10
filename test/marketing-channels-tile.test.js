@@ -126,7 +126,7 @@ test('a LocalViking schedule counts once as scheduled, never as a draft', () => 
   const assembled = assemblePlan({ today: TODAY, campaign, campaignRows: [], statusIndex: {}, links: [], initiatives: [], quarters: [], actions: [], assets: [], txns: [], diary: [] });
   assert.equal(assembled.purpose_mix.items.some((x) => String(x.key).startsWith('gpt-localviking-')), false);
   const row = plain(load().mkChannels.build({ quarter_plan: assembled, campaign }, { placements: [], content: [] }, TODAY)).rows.find((r) => r.key === 'gbp');
-  assert.deepEqual([row.sched, row.drafts, row.planned, row.sent], [1, 0, 0, 1], 'the LocalViking schedule is the only Scheduled item; the ticked reminder is completed');
+  assert.deepEqual([row.sched, row.drafts, row.planned, row.sent], [0, 0, 0, 1], 'bulk LocalViking is hidden; the ticked reminder is completed');
 });
 
 test('a completed Hay Woods reminder counts as published, never as Scheduled', () => {
@@ -144,7 +144,7 @@ test('a completed Hay Woods reminder counts as published, never as Scheduled', (
   const gbp = rows.find((r) => r.key === 'gbp');
   const fb = rows.find((r) => r.key === 'facebook');
   const em = rows.find((r) => r.key === 'email');
-  assert.deepEqual([gbp.sched, gbp.drafts, gbp.planned, gbp.sent], [1, 0, 0, 1]);
+  assert.deepEqual([gbp.sched, gbp.drafts, gbp.planned, gbp.sent], [0, 0, 0, 1]);
   assert.equal(gbp.items.find((i) => i.bucket === 'sent').key, hay.key);
   assert.equal(fb.items.find((i) => i.ref === 'fb-done').bucket, 'sent');
   assert.equal(em.items.find((i) => i.key === 'em-done').bucket, 'sent');
@@ -171,7 +171,7 @@ test('out-of-window Google checks and exception steps do not raise "planned step
   };
   const row = (key) => plain(load().mkChannels.build({ quarter_plan: { purpose_mix: mix }, campaign }, { placements: [], content: [] }, today)).rows.find((r) => r.key === key);
   const gbp = row('gbp');
-  assert.deepEqual([gbp.sched, gbp.drafts, gbp.planned], [1, 0, 1]);
+  assert.deepEqual([gbp.sched, gbp.drafts, gbp.planned], [0, 0, 1]);
   assert.deepEqual(gbp.flags.map((f) => f.text), ['1 planned step with no post yet']);
   assert.equal(row('facebook').planned, 1);
   assert.equal(row('email').planned, 1);
@@ -204,7 +204,7 @@ test('live GBP reminders are covered when a LocalViking schedule has the same pa
   const mix = { window: { from: today, to: '2027-02-24', days: 84 }, items: [], deliveries: 0, covered: [], superseded: [] };
   const gbp = plain(load().mkChannels.build({ quarter_plan: { purpose_mix: mix }, campaign }, { placements: [], content: [] }, today)).rows.find((r) => r.key === 'gbp');
   const by = Object.fromEntries(gbp.covered.map((c) => [c.key, c.covered_by]));
-  assert.deepEqual([gbp.sched, gbp.drafts, gbp.planned], [7, 0, 1]);
+  assert.deepEqual([gbp.sched, gbp.drafts, gbp.planned], [0, 0, 1]);
   assert.equal(gbp.flags.find((f) => f.kind === 'planned').text, '1 planned step with no post yet');
   assert.equal(gbp.items.find((i) => i.bucket === 'planned').key, reminders[0][0]);
   assert.equal(by[reminders[1][0]], 'gpt-localviking-533kpv7y');

@@ -219,3 +219,28 @@ test('ticks API: who (Alan / ChatGPT), skip needs a reason, untick and move are 
   const [move] = patchedRows(['step|a'], new Map(), patchFor({ moved_to: '2026-11-10' }, 'T2').patch, ctx);
   assert.deepEqual([move.moved_to, move.history[0].action, move.is_ticked], ['2026-11-10', 'move', false]);
 });
+
+test('LocalViking bulk steps are never late or older', () => {
+  const lv = { step_key: 'gpt-localviking-abc', week_start: '2026-10-26', scheduled_day: '2026-10-28', channel: 'Google Business - LocalViking', step: 'SCHEDULED GBP: tips', covers: [], featured: [], lead_names: [] };
+  const { carried } = applyStepStatus([{ week: WEEK, steps: [{ ...POST }] }], base(), [lv]);
+  assert.equal(carried.late.some((s) => s.key === lv.step_key), false);
+  assert.equal(carried.older.some((s) => s.key === lv.step_key), false);
+});
+
+test('a weekly placeholder is superseded when a theme campaign covers that week; an empty week stays late', () => {
+  const covered = [{ week: WEEK, steps: [{ ...EMAIL }] }];
+  applyStepStatus(covered, base({ campaignRows: [{ kind: 'theme', campaign_key: 'theme|gpt-8w-2026-11-05', stage: 'scheduled', planned_send_on: '2026-11-05' }] }), []);
+  assert.equal(covered[0].steps.find((s) => s.is_email).state.status, 'superseded');
+  const empty = [{ week: WEEK, steps: [{ ...EMAIL }] }];
+  applyStepStatus(empty, base({ campaignRows: [] }), []);
+  assert.equal(empty[0].steps.find((s) => s.is_email).state.status, 'late');
+});
+
+test('register weekly email after the week rolls off is superseded by that week\'s theme send, not late', () => {
+  const key = 'step|2026-11-23|Squarespace email|2026-11-26';
+  const register = [{ step_key: key, week_start: '2026-11-23', scheduled_day: '2026-11-26', channel: 'Squarespace email', step: 'Main email', is_email: true, covers: [], featured: [], lead_names: [] }];
+  const theme = [{ kind: 'theme', campaign_key: 'theme|gpt-8w-2026-11-26', stage: 'scheduled', planned_send_on: '2026-11-26' }];
+  const { carried } = applyStepStatus([{ week: '2026-12-08', steps: [] }], base({ today: '2026-12-10', campaignRows: theme }), register);
+  assert.equal(carried.late.some((s) => s.key === key), false);
+  assert.equal(carried.older.some((s) => s.key === key), false);
+});

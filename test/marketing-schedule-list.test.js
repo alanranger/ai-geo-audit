@@ -197,26 +197,18 @@ test('the real plan shows one Google Business line per day, and a recorded failu
     { key: 'gpt-zoom', channel: 'Facebook + Instagram', step: 'Post: Zoom workshop', day: '2026-12-04', scheduled_day: '2026-12-04', brief: '', state: { status: 'pending' } }
   ];
   const items = win.mkDeliveryItems({ meter: { deliveries: [], step_tags: {} } }, { campaign: { weeks: [{ week: '2026-11-30', steps }], ticks: {}, campaigns: [] } });
-  assert.equal(items.filter((x) => String(x.key).startsWith('gpt-localviking-')).length, 4);
+  assert.equal(items.filter((x) => String(x.key).startsWith('gpt-localviking-')).length, 0, 'bulk LocalViking is not a schedule item');
   const m = win.mkScheduleModel.build({ items, today: '2026-12-03' });
-  const titles = m.items.filter((x) => x.raw?.gbp === 'summary').map((x) => x.title).sort().join(' | ');
-  assert.equal(titles, 'Google Business: 1 scheduled | Google Business: 2 scheduled');
-  assert.equal(m.items.filter((x) => String(x.step_key || '').startsWith('gpt-localviking-')).length, 1);
+  assert.equal(m.items.filter((x) => x.raw?.gbp === 'summary').length, 0);
   const L = win.mkScheduleList;
   const range = { range: { from: '2026-11-30', to: '2026-12-06' }, channel: 'all' };
   const html = L.listHtml(m, range, env(L));
-  assert.equal((html.match(/Google Business: \d+ scheduled/g) || []).length, 2);
-  assert.equal((html.match(/localviking.com\/locations\/8lg1rwml\/calendar/g) || []).length, 2);
-  assert.doesNotMatch(html, /Photo editing|Winter light|Macro walk/);
-  assert.match(html, /local_posts\/bad\/edit/);
-  assert.match(html, /Rejected offer/);
-  assert.match(html, /✖<\/i>Rejected/);
+  assert.doesNotMatch(html, /Google Business: \d+ scheduled/);
+  assert.doesNotMatch(html, /Photo editing|Winter light|Macro walk|Rejected offer/);
   assert.match(html, /Zoom workshop/);
-  assert.equal(L.tasksHtml(m, range, env(L)).includes('Photo editing'), false);
   const days = win.mkScheduleLayout(m, 'days');
-  assert.equal((days.match(/Google Business: \d+ scheduled/g) || []).length, 2);
-  assert.match(days, /localviking.com\/locations\/8lg1rwml\/calendar/);
-  assert.match(days, /Rejected offer/);
+  assert.doesNotMatch(days, /Google Business: \d+ scheduled/);
+  assert.doesNotMatch(days, /Rejected offer/);
 });
 
 test('An Outlook note Alan deferred reads "Deferred by Alan · date" (neutral), never In preparation / Late / Needs approval; the schedule title is used', async () => {

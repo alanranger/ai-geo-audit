@@ -55,3 +55,13 @@ test('Needs Alan counts only Alan-owned (or unowned) actions; others are listed 
   assert.ok(t.lines.some((l) => /Owned elsewhere \(not Needs Alan\): GPT: 2 · Claude: 1/.test(l)));
   assert.ok(!t.lines.some((l) => /Macro posts|Academy deliveries/.test(l)), 'other owners\' actions are not listed as Alan\'s');
 });
+
+test('a weekly email covered by a theme send is not a decision; an empty week still asks', () => {
+  const T = tiles();
+  const s = (campaigns) => ({ actions: [], campaign: { campaigns, step_status: { late_campaign: 0, ask_steps: [] } } });
+  const d = { identity: {}, tiles: { cleanup: { frozen: [] } } };
+  const covered = T.tileNeedsAlan(d, s([{ kind: 'weekly_email', stage: 'proposed', audience: null, send_day: '2026-12-10', covered_by: ['theme|gpt-8w-2026-12-10'], title: 'w' }]));
+  assert.equal((covered.detail || []).filter((x) => /weekly email/.test(x.text)).length, 0);
+  const open = T.tileNeedsAlan(d, s([{ kind: 'weekly_email', stage: 'proposed', audience: null, send_day: '2026-12-10', covered_by: [], title: 'w' }]));
+  assert.equal((open.detail || []).filter((x) => /Choose the audience for the weekly email/.test(x.text)).length, 1);
+});

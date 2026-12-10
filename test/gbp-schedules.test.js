@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gbpScheduleOf, isLocalVikingSchedule } from '../lib/marketing/gbp-schedules.mjs';
+import { gbpScheduleOf, isLocalVikingBulk, isLocalVikingSchedule } from '../lib/marketing/gbp-schedules.mjs';
 
 const step = {
   step_key: 'gpt-localviking-lvj8d2ym',
@@ -20,6 +20,14 @@ test('a LocalViking row is a schedule: matched title, London time, provider link
   assert.equal(g.url, 'https://localviking.com/locations/8lg1rwml/local_posts/lvj8d2ym/edit');
   assert.equal(g.type, null);
   assert.equal(g.matched, true);
+});
+
+test('bulk LocalViking is the calendar scrape; GPT Google Business steps are not bulk', () => {
+  assert.equal(isLocalVikingBulk(step), true);
+  assert.equal(isLocalVikingBulk({ channel: 'Google Business - LocalViking', key: 'other' }), true);
+  assert.equal(isLocalVikingBulk({ key: 'step|gbp|2027-01-02|/hay-woods', channel: 'Google Business' }), false);
+  assert.equal(isLocalVikingBulk({ key: 'step|2026-12-07|Google Business|2026-12-07', channel: 'Google Business' }), false);
+  assert.equal(isLocalVikingSchedule(step), true);
 });
 
 test('an unmatched schedule keeps the native summary', () => {
