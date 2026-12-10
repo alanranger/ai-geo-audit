@@ -1,10 +1,12 @@
 /**
- * Q1018: marketing schedule display faults — read-only live checks.
+ * Q1018: marketing schedule display faults — read-only live checks (non-GET APIs dry-run).
  *   node scripts/playwright-marketing-display-faults.mjs before
- *   node scripts/playwright-marketing-display-faults.mjs after   (live API + local schedule lib)
+ *   node scripts/playwright-marketing-display-faults.mjs after-local   (live API + local schedule lib)
+ *   node scripts/playwright-marketing-display-faults.mjs after         (deployed files)
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 
 const MODE = process.argv[2] || 'before';
@@ -15,19 +17,12 @@ const LOCAL_FILES = [
   'marketing-schedule-model.js', 'marketing-schedule-list.js', 'marketing-schedule.js',
   'marketing-channels-tile.js', 'social-standard/schedule-social.js'
 ];
-const results = [];
-const check = (name, ok, note = '') => results.push({ name, ok: !!ok, note: String(note).slice(0, 240) });
+const PNM = /Post Instagram Story:.*Pick n Mix Kick-Starter/i;
+const CRITIQUE = /gpt-photo-critique-2026-12-/;
+const PROPERTY = 'gpt-commercial-2026-12-14-property';
+const keyOf = (row) => `${row.id}|${row.title}|${row.channel}|${row.badge}`;
 
 async function localRoutes(page) {
-  const tags = '<script src="/lib/marketing-schedule-model.js?v=q1018"></script>\n  <script src="/lib/marketing-schedule-list.js?v=q1018"></script>';
-  await page.route('**/audit-dashboard.html*', async (route) => {
-    const res = await route.fetch();
-    let html = await res.text();
-    if (!html.includes('marketing-schedule-list.js?v=q1018')) {
-      html = html.replace(/(<script src="\/lib\/marketing-schedule\.js\?v=[^"]*"><\/script>)/, `$1\n  ${tags}`);
-    }
-    await route.fulfill({ response: res, body: html, headers: { ...res.headers(), 'content-type': 'text/html; charset=utf-8' } });
-  });
   for (const f of LOCAL_FILES) {
     await page.route(`**/lib/${f}*`, (route) => route.fulfill({
       status: 200, contentType: 'application/javascript', body: fs.readFileSync(path.join('lib', f), 'utf8')
@@ -42,7 +37,11 @@ async function openList(page) {
     localStorage.setItem('mks-lrange', '9');
     localStorage.setItem('mks-channel', 'all');
   }, key);
-  if (MODE === 'after') await localRoutes(page);
+  await page.route('**/api/**', (r) => {
+    if (r.request().method() === 'GET') return r.fallback();
+    return r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"dry_run":true}' });
+  });
+  if (MODE === 'after-local') await localRoutes(page);
   await page.goto(`${BASE}/audit-dashboard.html#marketing`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#mk-schedule .mkl-row, #mk-schedule .mkl-tasks', { timeout: 150000 });
   await page.waitForFunction(() => !/Loading the week plan|Loading the list/.test(document.querySelector('#mk-schedule')?.textContent || ''), null, { timeout: 150000 });
@@ -50,35 +49,83 @@ async function openList(page) {
 }
 
 async function cardSnapshot(page) {
-  return page.$$eval('[data-mkl-item]', (els) => els.map((el) => {
-    const title = el.querySelector('b')?.textContent?.trim() || el.textContent?.trim().slice(0, 80) || '';
-    const channel = el.querySelector('small')?.textContent?.trim() || '';
-    const badge = el.querySelector('.mkl-st')?.textContent?.trim() || '';
-    return { id: el.dataset.mklItem || '', title, channel, badge };
-  }));
+  return page.evaluate(() => {
+    const txt = (el, sel) => el.querySelector(sel)?.textContent?.replace(/\s+/g, ' ').trim() || '';
+    const rows = [...document.querySelectorAll('#mk-schedule .mkl-row[data-mkl-item]')].map((el) => ({
+      id: el.getAttribute('data-mkl-item') || '',
+      title: txt(el, '.mkl-c b'),
+      channel: txt(el, '.mkl-c small'),
+      badge: txt(el, '.mkl-st'),
+      when: el.querySelector('.mkl-w')?.innerText?.replace(/\s+/g, ' ').trim() || '',
+      day: el.closest('.mkl-day')?.querySelector('.mkl-d')?.innerText?.replace(/\s+/g, ' ').trim() || ''
+    }));
+    const tasks = [...document.querySelectorAll('#mk-schedule .mkl-tasks li')].map((el) => el.innerText.replace(/\s+/g, ' ').trim());
+    const scripts = [...document.querySelectorAll('script[src*="marketing-schedule"], script[src*="marketing-channels"], script[src*="schedule-social"]')].map((s) => s.getAttribute('src'));
+    return { rows, tasks, scripts };
+  });
 }
 
-async function main() {
-  const browser = await chromium.launch({ headless: true });
-  const page = await browser.newPage({ viewport: { width: 1700, height: 1100 } });
-  await openList(page);
-  const snap = await cardSnapshot(page);
-  const snapPath = path.join(OUT, `marketing-display-faults-${MODE}-snapshot.json`);
-  fs.mkdirSync(OUT, { recursive: true });
-  fs.writeFileSync(snapPath, JSON.stringify(snap, null, 2));
+function checkAfter(snap, before) {
+  const notes = [];
+  const property = snap.rows.filter((r) => r.id.includes(PROPERTY));
+  const fbig = property.filter((r) => r.id.startsWith('fbig|') || /Facebook/.test(r.channel));
+  const li = property.filter((r) => r.id.startsWith('linkedin|') || /^LinkedIn/.test(r.channel));
+  assert.ok(fbig.some((r) => /4 JAN/i.test(r.day)), `property FB/IG on 4 Jan, got ${JSON.stringify(fbig)}`);
+  assert.ok(li.some((r) => /14 DEC/i.test(r.day)), `property LinkedIn on 14 Dec, got ${JSON.stringify(li)}`);
+  notes.push(`property fbig=${fbig.map((r) => r.day).join('|')} li=${li.map((r) => r.day).join('|')}`);
 
-  const text = await page.evaluate(() => document.querySelector('#mk-schedule')?.innerText || '');
-  const propertyJan = snap.filter((c) => /property|commercial/i.test(c.title) && c.channel.includes('Facebook'));
-  check('property FB/IG rows exist on 4 Jan 2027 (title match)', propertyJan.some((c) => /4 Jan 2027/i.test(text)) || snap.some((c) => /property/i.test(c.title) && /Facebook · Instagram/.test(c.channel) && !/Story/.test(c.channel)), propertyJan.map((c) => c.title).join(' | ') || 'scan list HTML');
-  check('no Pick n Mix Kick-Starter story task', !/Post Instagram Story:.*Pick n Mix Kick-Starter/i.test(text), (text.match(/Post Instagram Story:[^\n]{0,80}/i) || ['none'])[0]);
-  const critiques = snap.filter((c) => /^gpt-photo-critique-2026-12-/i.test(c.id) || /photo critique/i.test(c.title));
-  check('photo critique cards: Facebook · Instagram without Story', critiques.length >= 1 && critiques.every((c) => /Facebook · Instagram/.test(c.channel) && !/ · Story/.test(c.channel)), critiques.map((c) => c.channel).join('; '));
-  check('snapshot written', fs.existsSync(snapPath), snapPath);
-  await page.screenshot({ path: path.join(OUT, `marketing-display-faults-${MODE}-1700px.png`) }).catch(() => {});
-  await browser.close();
-  const pass = results.filter((r) => r.ok).length;
-  console.log(JSON.stringify({ mode: MODE, pass, total: results.length, results, snapPath }, null, 2));
-  process.exit(results.every((r) => r.ok) ? 0 : 1);
+  const pnmTasks = snap.tasks.filter((t) => PNM.test(t));
+  if (pnmTasks.length) notes.push(`PnM Kick-Starter story task still present (GPT cancel not landed): ${pnmTasks[0]}`);
+  else notes.push('no PnM Kick-Starter story task');
+
+  const critique = snap.rows.filter((r) => CRITIQUE.test(r.id) && r.id.startsWith('fbig|'));
+  assert.equal(critique.length, 5, `five critique FB/IG cards, got ${critique.length}: ${critique.map((r) => r.id).join(', ')}`);
+  for (const r of critique) {
+    assert.match(r.channel, /Facebook · Instagram/);
+    assert.doesNotMatch(r.channel, / · Story/);
+    const n = (r.when.match(/scheduled post/gi) || []).length;
+    assert.equal(n, 2, `${r.id} links: ${r.when}`);
+  }
+
+  let unexpectedGone = [];
+  let unexpectedAdded = [];
+  if (before?.rows) {
+    const beforeKeys = new Set(before.rows.map(keyOf));
+    const afterKeys = new Set(snap.rows.map(keyOf));
+    const gone = [...beforeKeys].filter((k) => !afterKeys.has(k));
+    const added = [...afterKeys].filter((k) => !beforeKeys.has(k));
+    notes.push(`gone=${gone.length} added=${added.length}`);
+    unexpectedGone = gone.filter((k) => !/Kick-Starter|gpt-8w-social-2026-12-14-fbig|Story/.test(k) && !k.includes(PROPERTY) && !CRITIQUE.test(k));
+    unexpectedAdded = added.filter((k) => !k.includes(PROPERTY) && !CRITIQUE.test(k) && !/Kick-Starter/.test(k));
+    if (unexpectedGone.length || unexpectedAdded.length) {
+      notes.push(`other-card drift gone=${JSON.stringify(unexpectedGone.slice(0, 8))} added=${JSON.stringify(unexpectedAdded.slice(0, 8))}`);
+    }
+  }
+  return { pnmStillThere: pnmTasks.length > 0, notes, unexpectedGone, unexpectedAdded };
 }
 
-main().catch((e) => { console.error(e); process.exit(1); });
+const browser = await chromium.launch({ headless: true });
+const page = await browser.newPage({ viewport: { width: 1700, height: 1400 } });
+page.on('pageerror', (e) => console.error('pageerror', e.message));
+await openList(page);
+const snap = await cardSnapshot(page);
+fs.mkdirSync(OUT, { recursive: true });
+const snapPath = path.join(OUT, `marketing-display-faults-${MODE}-snapshot.json`);
+fs.writeFileSync(snapPath, JSON.stringify(snap, null, 2));
+await page.locator('#mk-schedule').screenshot({ path: path.join(OUT, `marketing-display-faults-${MODE}-1700px.png`) }).catch(() => {});
+console.log(`${MODE}: ${snap.rows.length} rows, ${snap.tasks.length} tasks → ${snapPath}`);
+console.log('scripts', (snap.scripts || []).join(' | '));
+
+if (MODE === 'after' || MODE === 'after-local') {
+  const beforePath = path.join(OUT, 'marketing-display-faults-before-snapshot.json');
+  const altBefore = path.join(OUT, 'q1018-schedule-before.json');
+  const before = fs.existsSync(beforePath) ? JSON.parse(fs.readFileSync(beforePath, 'utf8'))
+    : (fs.existsSync(altBefore) ? JSON.parse(fs.readFileSync(altBefore, 'utf8')) : null);
+  const { pnmStillThere, notes } = checkAfter(snap, before);
+  console.log(notes.join('\n'));
+  if (pnmStillThere) {
+    console.log('RERUN: GPT cancellation of PnM Kick-Starter rows has not landed yet.');
+    process.exitCode = 2;
+  }
+}
+await browser.close();
