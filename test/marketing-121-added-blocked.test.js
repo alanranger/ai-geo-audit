@@ -90,7 +90,7 @@ test('by-channel tile: added posts count as Sched; Facebook shows "3 Facebook po
   const li = C.placementRow([], BOARD, WIN, { place: 'linkedin_feed', re: /LinkedIn/ });
   assert.equal(li.sched, 1);
   const fb = C.placementRow([], BOARD, WIN, { place: 'facebook_feed', re: /Facebook/ });
-  assert.deepEqual([fb.sched, fb.waiting, fb.drafts, fb.blocked], [1, 0, 0, 3], 'blocked is its own count; a scheduled feed with planned_at still counts');
+  assert.deepEqual([fb.sched, fb.waiting, fb.drafts, fb.blocked], [0, 0, 0, 3], 'blocked is its own count; the superseded step (no unplanned flag) stays out');
   const win = browser(['../lib/marketing-channels-tile.js']);
   const html = win.mkChannelsTileHtml({ quarter_plan: { purpose_mix: { window: WIN, items: [], deliveries: 0 } }, campaign: { weeks: [] } }, BOARD, '2026-11-12', NOW);
   assert.match(html, /3 Facebook posts blocked — Meta link allowance, resets Tue 1 Dec/);

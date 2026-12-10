@@ -2,6 +2,14 @@
 
 All notable changes to the AI GEO Audit Dashboard project will be documented in this file.
 
+## [2026-12-10] - Marketing schedule: placement day, inactive rows hidden, channel label from real feeds (Q1018)
+
+**Problem:** Property FB/IG sat on the campaign day (14 Dec) instead of the board `planned_at` (4 Jan 2027). Cancelled story rows still produced “Post Instagram Story” tasks. Critique cards always read “Facebook · Instagram · Story” with one collapsed link.
+
+**Change:** Social card day/time comes from active feed placements (LinkedIn from its own row). Cancelled/skipped/retired placements are excluded from schedule rows, story tasks, channel labels and tiles. Channel line and evidence links are built from the actual board rows. `placementsOf` no longer templates an Instagram Story slot when there is no story row or tick. Display only — no `marketing_*` writes.
+
+**Tests:** `test/marketing-display-faults.test.js`; Playwright `scripts/playwright-marketing-display-faults.mjs`. Cache-buster `?v=disp-20261210a`.
+
 ## [2026-11-02] - CEO brief: Traditional SEO from the current ① only; pre-send sense-check gate; DFS spending guard
 
 **Problem:** the 2 Nov brief said "Traditional SEO: 55 red". All 55 (A2 × 35, A3 × 20) were checklist posts last seen 30 Oct by the retired monitor; today's ① never re-checked them. Separately, the morning's broken ranking figures would have gone out with no sense-check.

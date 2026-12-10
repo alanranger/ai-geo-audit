@@ -106,13 +106,13 @@ test('placements: FB feed, IG feed, IG Story and LinkedIn each read only their o
   const ticks = { [`${STEP.key}|fb`]: { is_ticked: true, status: 'done', set_at: '2026-11-13T18:40:00Z', set_by: 'Alan via GPT', reason: 'Facebook published' } };
   const c = SS.context(S(ticks), { facts: [FACT], placements: [], quota: null });
   const p = SS.placementsOf({ row: 'fbig', step_key: STEP.key, day: '2026-11-13' }, c);
-  assert.deepEqual(JSON.parse(JSON.stringify(p.map((x) => [x.placement, x.stage]))), [['facebook_feed', 'published'], ['instagram_feed', 'prepare'], ['instagram_story', 'prepare']], 'Facebook done does not make Instagram done (no public caption stored yet → prepare)');
+  assert.deepEqual(JSON.parse(JSON.stringify(p.map((x) => [x.placement, x.stage]))), [['facebook_feed', 'published'], ['instagram_feed', 'prepare']], 'no Story slot when there is no story row or tick');
   assert.equal(p[1].in_app, true, 'planned in app');
   const withIg = SS.context(S({ ...ticks, [`${STEP.key}|ig`]: { is_ticked: true, status: 'done', set_at: 't', reason: 'IG feed https://www.instagram.com/p/abc/', history: [{ at: 't2', by: 'Alan via GPT', action: 'instagram_caption_url_and_linked_story_published', evidence: 'Your story has been published' }] } }), { facts: [FACT], placements: [] });
   const q = SS.placementsOf({ row: 'fbig', step_key: STEP.key, day: '2026-11-13' }, withIg);
   assert.deepEqual([q[1].stage, q[1].provider_url, q[2].stage, q[2].source], ['published', 'https://www.instagram.com/p/abc/', 'published', 'Story evidence on the Instagram tick']);
   const noStory = SS.context(S({ [`${STEP.key}|ig`]: { is_ticked: true, status: 'done', set_at: 't', reason: 'feed only', history: [] } }), { facts: [FACT], placements: [] });
-  assert.equal(SS.placementsOf({ row: 'fbig', step_key: STEP.key, day: '2026-11-13' }, noStory)[2].stage, 'prepare', 'IG feed done does not make the Story done');
+  assert.equal(SS.placementsOf({ row: 'fbig', step_key: STEP.key, day: '2026-11-13' }, noStory).length, 2, 'IG feed done does not template a Story');
 });
 
 test('placements: "scheduled" needs a provider id or URL; without one it shows as a platform draft', () => {
