@@ -197,6 +197,19 @@ test('decision state: recorded decisions close (plan approved, kept blocked, def
   assert.equal(openDecisions({ today: TODAY, planApproved: null, drafts: 3, release: [], outlook: [], blockedOpen: 2, actions: [], verified: [] }).length, 2, 'without the records: plan + blocked are open');
 });
 
+test('outlookDue: 2 working days before due, ready shows early, overdue stays until done', () => {
+  const hay = { key: 'hay', channel: 'Outlook personal notes', day: '2026-12-14', done: false };
+  const far = { key: 'far', channel: 'Outlook personal notes', day: '2026-12-21', done: false };
+  const readyFar = { key: 'rdy', channel: 'Outlook personal notes', day: '2026-12-21', done: false, brief: 'APPROVED / READY — Alan approved' };
+  const overdue = { key: 'late', channel: 'Outlook personal notes', day: '2026-12-08', done: false };
+  const done = { key: 'done', channel: 'Outlook personal notes', day: '2026-12-14', done: true, brief: 'APPROVED / READY' };
+  const keys = (today, deferred = new Set()) => outlookDue(new Map([['hay', hay], ['far', far], ['rdy', readyFar], ['late', overdue], ['done', done]]), today, deferred).map((s) => s.key).sort();
+  assert.deepEqual(keys('2026-12-11'), ['hay', 'late', 'rdy'], 'Friday: Monday due is within 2 working days');
+  assert.deepEqual(keys('2026-12-10'), ['hay', 'late', 'rdy'], 'Thursday: two working days before Monday');
+  assert.deepEqual(keys('2026-12-09'), ['late', 'rdy'], 'Wednesday: Monday due hidden unless ready');
+  assert.deepEqual(keys('2026-12-11', new Set(['hay'])), ['late', 'rdy']);
+});
+
 test('Waiting on you renders exactly the shared open list (same count as Strategy); buttons reuse existing paths', () => {
   const win = browser(['marketing-waiting.js'], { mkScheduleModel: { build: () => ({ items: [{ id: 'linkedin|r', step_key: 'r', state: 'pl', day: '2026-11-10', short: 'Norfolk: offer ends' }], needs: [] }) }, mkDeliveryItems: () => [] });
   const dec = { open: [
