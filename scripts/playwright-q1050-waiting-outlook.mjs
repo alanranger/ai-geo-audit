@@ -25,15 +25,12 @@ await page.route('**/api/**', (r) => {
   return r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"dry_run":true}' });
 });
 await page.goto(`${BASE}/audit-dashboard.html#marketing`, { waitUntil: 'domcontentloaded' });
-await page.waitForFunction(() => {
-  const hay = [...document.querySelectorAll('#mk-waiting tbody tr')].find((tr) => /Hay Woods/i.test(tr.textContent || ''));
-  return !!hay?.querySelector('[data-mks-item]');
-}, null, { timeout: 180000 });
 const STEP_KEY = 'step|2026-12-07|Outlook personal notes|2026-12-07';
 await page.waitForFunction((key) => {
+  const hay = [...document.querySelectorAll('#mk-waiting tbody tr')].find((tr) => /Hay Woods/i.test(tr.textContent || ''));
   const b = window.stStepControls?.(key)?.brief || '';
-  return /APPROVED\s*\/\s*READY/i.test(b) && (b.match(/Subject:/gi) || []).length >= 6;
-}, STEP_KEY, { timeout: 180000 });
+  return !!hay?.querySelector('[data-mks-item]') && /APPROVED\s*\/\s*READY/i.test(b) && (b.match(/Subject:/gi) || []).length >= 6;
+}, STEP_KEY, { timeout: 240000 });
 await page.addStyleTag({ content: BLUR });
 
 const snap = await page.evaluate(() => {
