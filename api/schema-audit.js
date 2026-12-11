@@ -1225,6 +1225,48 @@ class Semaphore {
   }
 }
 
+/** One URL for page re-audit. Does not run a site crawl or a full ①. */
+export async function schemaAuditOneUrl(url) {
+  const semaphore = new Semaphore(1);
+  let result = await crawlUrl(url, semaphore, 0, 0);
+  const wasBlocked = result.statusCode === 429 || result.errorType === 'Rate Limited';
+  if (wasBlocked) {
+    await delay(8000);
+    result = await crawlUrl(url, semaphore, 0, (result.retryCount || 0) + 1);
+  }
+  const blocked = result.statusCode === 429 || result.errorType === 'Rate Limited';
+  const types = [];
+  if (result.success && Array.isArray(result.schemas)) {
+    const set = new Set();
+    result.schemas.forEach((schema) => {
+      normalizeSchemaTypes(schema).forEach((typeName) => set.add(typeName));
+    });
+    types.push(...set);
+  }
+  const page = {
+    url: result.url || url,
+    title: result.title || null,
+    metaDescription: result.metaDescription || null,
+    statusCode: Number.isFinite(result.statusCode) ? result.statusCode : null,
+    hasSchema: Boolean(result.success && result.schemas && result.schemas.length),
+    hasInheritedSchema: false,
+    schemaTypes: types,
+    error: result.success ? null : (result.error || null),
+    errorType: result.success ? null : (result.errorType || null),
+    stale: false,
+    checked_at: new Date().toISOString()
+  };
+  const qaGate = blocked ? { rows: [] } : buildSchemaQaGate([result], 'manual', 'sample', 'all', null);
+  return {
+    page,
+    qaRow: qaGate.rows?.[0] || null,
+    blocked,
+    reason: blocked
+      ? 'Not checked (blocked) — Squarespace 429 on schema crawl'
+      : (result.success ? null : (result.error || 'schema crawl failed'))
+  };
+}
+
 export default async function handler(req, res) {
   // Set CORS headers
   res.setHeader('Access-Control-Allow-Origin', '*');

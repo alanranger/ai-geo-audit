@@ -17476,12 +17476,13 @@
                   <th style="width:34%;min-width:280px;">Rule</th>
                   <th style="width:11%;">Factor</th>
                   <th style="width:10%;">Status</th>
+                  <th style="width:12%;">Checked on</th>
                   <th style="width:13%;">Bypass rule</th>
                   <th style="min-width:200px;">Note</th>
                 </tr>
               </thead>
               <tbody id="traditional-seo-page-modal-body">
-                <tr><td colspan="5" style="color:#94a3b8;">No data.</td></tr>
+                <tr><td colspan="6" style="color:#94a3b8;">No data.</td></tr>
               </tbody>
             </table>
           </div>
@@ -17599,6 +17600,8 @@
         <div class="impl-progress-modal" role="status" aria-live="polite">
           <h4 id="traditional-seo-eval-progress-title" class="impl-progress-modal-title">Running Traditional SEO…</h4>
           <p id="traditional-seo-eval-progress-subtitle" class="impl-progress-modal-subtitle">Please wait.</p>
+          <p id="traditional-seo-eval-progress-alive" style="margin:0.25rem 0 0;font-size:0.72rem;color:#94a3b8;">Alive</p>
+          <ul id="traditional-seo-eval-progress-checks" style="list-style:none;margin:0.55rem 0 0;padding:0;font-size:0.78rem;color:#cbd5e1;max-height:11rem;overflow:auto;"></ul>
           <div class="impl-progress-modal-track">
             <div id="traditional-seo-eval-progress-fill" class="impl-progress-modal-fill"></div>
           </div>
@@ -92516,7 +92519,12 @@ Confidence: ${c}`;
       dfsTileAggregatesLoadAttempted: false,
       /** One live URL Inspection API call before opening GSC when no stored inspectionResultLink. */
       gscInspectOnDemandInFlight: false,
-      gscInspectOnDemandLastAt: 0
+      gscInspectOnDemandLastAt: 0,
+      pageReauditSchemaAt: '',
+      pageReauditSchemaBlocked: false,
+      pageReauditSchemaReason: '',
+      pageReauditSchemaPage: null,
+      pageReauditQaRow: null
     };
 
     window.getGaioTraditionalSeoEvaluationRows = function getGaioTraditionalSeoEvaluationRows() {
@@ -92558,7 +92566,18 @@ Confidence: ${c}`;
     function traditionalSeoRuleStatusOrNotLoaded(rule, url, tier, metric, context) {
       const missing = traditionalSeoFailedSourceLabelForRule(rule?.rule_key);
       if (missing) return { status: 'not_checked', reason: missing };
-      const carried = String(rule?.rule_key) === 'broken_links_no_404' ? traditionalSeoBrokenCarriedFrom(url) : '';
+      const rk = String(rule?.rule_key || '');
+      if (context?.schemaBlocked === true && (rk === 'schema_present_core' || rk === 'schema_qa_gate_page')) {
+        return {
+          status: 'not_checked',
+          reason: context.schemaBlockedReason || 'Not checked (blocked) — Squarespace 429'
+        };
+      }
+      const preferLiveBroken = context?.preferLiveBroken === true
+        && String(rule?.rule_key || '') === 'broken_links_no_404';
+      const carried = preferLiveBroken
+        ? ''
+        : (String(rule?.rule_key) === 'broken_links_no_404' ? traditionalSeoBrokenCarriedFrom(url) : '');
       return { status: traditionalSeoRuleStatusForUrl(rule, url, tier, metric, context), reason: '', carried };
     }
 
@@ -92705,7 +92724,8 @@ Confidence: ${c}`;
       trackDone: 0,
       trackTotal: 0,
       trackPhaseAt: 0,
-      cancelled: false
+      cancelled: false,
+      checks: []
     };
 
     function traditionalSeoEvalThrowIfCancelled() {
@@ -94991,6 +95011,9 @@ Confidence: ${c}`;
 
     function traditionalSeoGscInspectDeriveStatus(pageUrl, gsc) {
       if (traditionalSeoShouldExcludeUrlFromTraditionalAudit(pageUrl)) return 'pass';
+      if (gsc && (gsc.quotaExceeded === true || traditionalSeoGscInspectLooksQuota(gsc, gsc.httpStatus, gsc))) {
+        return 'not_checked';
+      }
       // No cached inspection row: not the same as "not indexed". Score WARN until Refresh GSC URL Inspection / live API fills cache.
       if (!gsc) return 'warn';
       if (traditionalSeoGscInspectMeaningfulApiError(gsc.apiError)) return 'fail';
@@ -95769,6 +95792,24 @@ Confidence: ${c}`;
       }
     }
 
+    function traditionalSeoMergeFreshRenderPage(page) {
+      if (!page?.page_url) return;
+      const st = TRADITIONAL_SEO_STATE;
+      const u = page.page_url;
+      if (!(st.checkedAtByUrl instanceof Map)) st.checkedAtByUrl = new Map();
+      if (!(st.renderFindings instanceof Map)) st.renderFindings = new Map();
+      if (!(st.renderOutcomeByUrl instanceof Map)) st.renderOutcomeByUrl = new Map();
+      st.checkedAtByUrl.set(u, page.checked_at);
+      st.renderFindings.set(u, page.findings || {});
+      st.renderOutcomeByUrl.set(u, page.outcome);
+      const pages = Array.isArray(st.renderPages) ? st.renderPages.slice() : [];
+      const key = traditionalSeoRenderLookupKey(u);
+      const idx = pages.findIndex((p) => traditionalSeoRenderLookupKey(p.page_url) === key);
+      if (idx >= 0) pages[idx] = { ...pages[idx], ...page };
+      else pages.push(page);
+      st.renderPages = pages;
+    }
+
     async function traditionalSeoReauditModalPage() {
       const url = String(TRADITIONAL_SEO_STATE.modalPageUrl || '').trim();
       if (!url) return;
@@ -95792,13 +95833,67 @@ Confidence: ${c}`;
         });
         const urlsArg = urlsPayload.length ? urlsPayload : [url];
         if (typeof window.tradSeoRecheckUrl !== 'function') throw new Error('tradSeoRecheckUrl missing');
+        traditionalSeoEvalProgressOpen(false, 'Re-auditing this page');
+        traditionalSeoEvalProgressChecksReset([
+          { id: 'render', label: 'Render and extractability' },
+          { id: 'broken', label: 'Broken links (404)' },
+          { id: 'schema', label: 'Schema audit and QA gate' },
+          { id: 'gsc', label: 'GSC URL Inspection' },
+          { id: 'score', label: 'Score every rule for this URL' }
+        ]);
+        traditionalSeoEvalProgressCheck('render', 'running');
+        traditionalSeoEvalProgressStage('Rendering this page…', 12);
         const payload = await window.tradSeoRecheckUrl(urlsArg[0]);
         if (payload?.page?.extract_row) {
           traditionalSeoMergeExtractabilityRowsIntoCache(propertyUrl, [payload.page.extract_row]);
         }
-        if (typeof window.tradSeoRenderLoad === 'function') {
-          await window.tradSeoRenderLoad({ health: false });
+        traditionalSeoMergeFreshRenderPage(payload?.page);
+        if (payload?.page?.outcome === 'not_checked') {
+          traditionalSeoEvalProgressCheck('render', 'fail', payload.page.reason || 'Not checked (blocked)');
+        } else {
+          traditionalSeoEvalProgressCheck('render', 'ok');
         }
+        traditionalSeoEvalProgressCheck('broken', 'running');
+        traditionalSeoEvalProgressStage('Checking same-site outbound links…', 28);
+        if (payload?.broken) {
+          traditionalSeoApplyRecheckBrokenSnapshot(payload.broken, urlsArg[0]);
+          const bst = String(payload.broken.status || payload.broken.outcome || '').toLowerCase();
+          traditionalSeoEvalProgressCheck(
+            'broken',
+            bst === 'not_checked' || bst === 'fail' && /blocked|429/i.test(String(payload.broken.note || '')) ? 'fail' : 'ok',
+            payload.broken.note || bst
+          );
+        } else {
+          traditionalSeoEvalProgressCheck('broken', 'fail', 'Broken-link check did not return a result');
+        }
+        if (!payload?.running_full && typeof window.tradSeoRenderLoad === 'function') {
+          await window.tradSeoRenderLoad({ health: false });
+          traditionalSeoMergeFreshRenderPage(payload?.page);
+          if (payload?.broken) traditionalSeoApplyRecheckBrokenSnapshot(payload.broken, urlsArg[0]);
+        }
+        traditionalSeoEvalProgressCheck('schema', 'running');
+        traditionalSeoEvalProgressStage('Live schema crawl and QA gate…', 42);
+        if (typeof window.tradSeoSchemaOne === 'function') {
+          const schemaBody = await window.tradSeoSchemaOne(urlsArg[0], propertyUrl);
+          TRADITIONAL_SEO_STATE.pageReauditSchemaPage = schemaBody?.page || null;
+          TRADITIONAL_SEO_STATE.pageReauditQaRow = schemaBody?.qaRow || null;
+          TRADITIONAL_SEO_STATE.pageReauditSchemaAt = schemaBody?.page?.checked_at || new Date().toISOString();
+          TRADITIONAL_SEO_STATE.pageReauditSchemaBlocked = schemaBody?.blocked === true;
+          TRADITIONAL_SEO_STATE.pageReauditSchemaReason = schemaBody?.reason || '';
+          if (schemaBody?.blocked) {
+            traditionalSeoEvalProgressCheck('schema', 'fail', schemaBody.reason || 'Not checked (blocked)');
+          } else {
+            traditionalSeoEvalProgressCheck('schema', 'ok');
+          }
+          if (schemaBody?.page || schemaBody?.qaRow) {
+            await traditionalSeoApplySchemaOneToLocalCaches(propertyUrl, schemaBody, urlsArg);
+          }
+        } else {
+          await traditionalSeoLiveRefreshPageSchemaAndQa(propertyUrl, urlsArg);
+          traditionalSeoEvalProgressCheck('schema', 'ok');
+        }
+        traditionalSeoEvalProgressCheck('gsc', 'running');
+        traditionalSeoEvalProgressCheck('score', 'running');
         if (typeof window.showStatus === 'function') {
           window.showStatus('Page rendered. Re-scoring this URL only…', 'info');
         }
@@ -95806,15 +95901,20 @@ Confidence: ${c}`;
           refreshAudit: false,
           onlyRescorePageUrls: urlsArg,
           refreshExtractability: false,
-          skipBrokenLive: true,
+          skipBrokenLive: false,
+          livePageReaudit: true,
           runGscUrlInspection: true,
-          forceGscRefresh: true
+          forceGscRefresh: true,
+          skipProgressOpen: true
         });
+        traditionalSeoEvalProgressCheck('gsc', 'ok');
+        traditionalSeoEvalProgressCheck('score', 'ok');
         await traditionalSeoOpenPageModal(url);
         if (typeof window.showStatus === 'function') {
           window.showStatus('Re-audit complete.', 'success');
         }
       } catch (err) {
+        traditionalSeoEvalProgressCheck('score', 'fail', err?.message || err);
         if (typeof window.showStatus === 'function') {
           window.showStatus(`Re-audit failed: ${err?.message || err}`, 'error');
         }
@@ -98111,6 +98211,224 @@ Confidence: ${c}`;
       return next;
     }
 
+    function traditionalSeoMergeSchemaQaBodiesForUrls(localBody, freshBody, propertyUrl, pageUrls) {
+      const merged = traditionalSeoMergeSchemaQaBodies(localBody, freshBody, propertyUrl);
+      if (!merged || !Array.isArray(pageUrls) || !pageUrls.length) return merged;
+      const keys = new Set(
+        pageUrls.map((u) => traditionalSeoSignalMapKey(u, propertyUrl)).filter(Boolean)
+      );
+      const freshRows = Array.isArray(freshBody?.data?.qaGate?.rows) ? freshBody.data.qaGate.rows : [];
+      const byKey = new Map();
+      (Array.isArray(merged?.data?.qaGate?.rows) ? merged.data.qaGate.rows : []).forEach((row) => {
+        const k = traditionalSeoSignalMapKey(row?.url, propertyUrl);
+        if (k) byKey.set(k, row);
+      });
+      freshRows.forEach((row) => {
+        const k = traditionalSeoSignalMapKey(row?.url, propertyUrl);
+        if (k && keys.has(k)) byKey.set(k, row);
+      });
+      return {
+        ...merged,
+        data: { ...(merged.data || {}), qaGate: { ...(merged.data?.qaGate || {}), rows: [...byKey.values()] } }
+      };
+    }
+
+    function traditionalSeoMergeSchemaAuditPages(audit, freshPages, propertyUrl) {
+      if (!audit || !Array.isArray(freshPages) || !freshPages.length) return audit;
+      const base = audit.schemaAudit?.data || {};
+      const byKey = new Map();
+      (Array.isArray(base.pages) ? base.pages : []).forEach((page) => {
+        const k = traditionalSeoSignalMapKey(page?.url, propertyUrl);
+        if (k) byKey.set(k, page);
+      });
+      freshPages.forEach((page) => {
+        const k = traditionalSeoSignalMapKey(page?.url, propertyUrl);
+        if (k) byKey.set(k, page);
+      });
+      return {
+        ...audit,
+        schemaAudit: { ...audit.schemaAudit, data: { ...base, pages: [...byKey.values()] } }
+      };
+    }
+
+    function traditionalSeoApplyPageReauditSignals(maps, propertyUrl) {
+      if (!maps) return maps;
+      const page = TRADITIONAL_SEO_STATE.pageReauditSchemaPage;
+      const qaRow = TRADITIONAL_SEO_STATE.pageReauditQaRow;
+      const toKey = (value) => traditionalSeoSignalMapKey(value, propertyUrl);
+      if (page?.url && maps.schemaPage instanceof Map) {
+        const key = toKey(page.url);
+        if (key) {
+          maps.schemaPage.set(key, {
+            title: String(page.title || '').trim(),
+            metaDescription: String(page.metaDescription || '').trim(),
+            schemaTypes: Array.isArray(page.schemaTypes) ? page.schemaTypes : []
+          });
+        }
+      }
+      if (qaRow?.url && maps.qaGate instanceof Map) {
+        const aliases = traditionalSeoCollectQaGateAliasKeys(qaRow.url, propertyUrl);
+        aliases.forEach((alias) => maps.qaGate.set(alias, qaRow));
+      }
+      return maps;
+    }
+
+    async function traditionalSeoApplySchemaOneToLocalCaches(propertyUrl, schemaBody, pageUrls) {
+      const impl = traditionalSeoLoadImplementationPayloads();
+      if (schemaBody?.qaRow) {
+        const synthetic = {
+          status: 'ok',
+          __cacheSavedAt: Date.now(),
+          data: { qaGate: { rows: [schemaBody.qaRow] } },
+          meta: { generatedAt: new Date().toISOString() }
+        };
+        const mergedQa = traditionalSeoMergeSchemaQaBodiesForUrls(impl.qa, synthetic, propertyUrl, pageUrls);
+        if (mergedQa && typeof saveImplementationAuditCache === 'function' && IMPL_AUDIT_CACHE_KEYS?.qa) {
+          saveImplementationAuditCache(IMPL_AUDIT_CACHE_KEYS.qa, mergedQa, { syncRemote: false });
+        }
+        if (typeof implLatestAuditPayloads === 'object' && implLatestAuditPayloads) {
+          implLatestAuditPayloads.qa = mergedQa || synthetic;
+        }
+      }
+      if (schemaBody?.page) {
+        let audit = null;
+        if (typeof window.loadAuditResultsSync === 'function') audit = window.loadAuditResultsSync();
+        if (!audit) {
+          try {
+            const raw = localStorage.getItem('last_audit_results');
+            audit = raw ? JSON.parse(raw) : null;
+          } catch (err) { audit = null; }
+        }
+        if (audit) {
+          const next = traditionalSeoMergeSchemaAuditPages(audit, [schemaBody.page], propertyUrl);
+          if (typeof window.safeSetLocalStorage === 'function') {
+            window.safeSetLocalStorage('last_audit_results', next);
+          }
+        }
+      }
+    }
+
+    async function traditionalSeoLiveRefreshPageSchemaAndQa(propertyUrl, pageUrls) {
+      const urls = (Array.isArray(pageUrls) ? pageUrls : [])
+        .map((u) => String(u || '').trim())
+        .filter((u) => /^https?:\/\//i.test(u));
+      if (!urls.length) return null;
+      const response = await fetch(traditionalSeoApiPath('/api/schema-audit'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: 'full', useManualList: true, urls })
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || payload?.status !== 'ok') {
+        throw new Error(payload?.message || `schema-audit HTTP ${response.status}`);
+      }
+      payload.__cacheSavedAt = Date.now();
+      const impl = traditionalSeoLoadImplementationPayloads();
+      const mergedQa = traditionalSeoMergeSchemaQaBodiesForUrls(impl.qa, payload, propertyUrl, urls);
+      if (mergedQa && typeof saveImplementationAuditCache === 'function' && IMPL_AUDIT_CACHE_KEYS?.qa) {
+        saveImplementationAuditCache(IMPL_AUDIT_CACHE_KEYS.qa, mergedQa, { syncRemote: false });
+      }
+      if (typeof implLatestAuditPayloads === 'object' && implLatestAuditPayloads) {
+        implLatestAuditPayloads.qa = mergedQa || payload;
+      }
+      const freshPages = Array.isArray(payload?.data?.pages) ? payload.data.pages : [];
+      if (freshPages.length) {
+        let audit = null;
+        if (typeof window.loadAuditResultsSync === 'function') audit = window.loadAuditResultsSync();
+        if (!audit) {
+          try {
+            const raw = localStorage.getItem('last_audit_results');
+            audit = raw ? JSON.parse(raw) : null;
+          } catch (err) { audit = null; }
+        }
+        if (audit) {
+          const next = traditionalSeoMergeSchemaAuditPages(audit, freshPages, propertyUrl);
+          if (typeof window.safeSetLocalStorage === 'function') {
+            window.safeSetLocalStorage('last_audit_results', next);
+          }
+        }
+      }
+      return payload;
+    }
+
+    function traditionalSeoBrokenStatusFromLiveProbes(pageUrl, propertyUrl) {
+      const extractSignal = traditionalSeoExtractabilityRowForUrl(pageUrl);
+      if (!extractSignal || extractSignal.requestOk === false) {
+        return { status: 'warn', note: 'Extractability row missing or fetch failed.' };
+      }
+      const targets = Array.isArray(extractSignal.seoInternalLinkTargets)
+        ? extractSignal.seoInternalLinkTargets
+        : [];
+      if (!targets.length) {
+        return { status: 'pass', note: 'No same-site outbound links on this page.' };
+      }
+      const map = TRADITIONAL_SEO_STATE.brokenLinkStatusByKey;
+      if (!(map instanceof Map) || !map.size) {
+        return { status: 'warn', note: 'Link probe did not complete.' };
+      }
+      let broken = 0;
+      let unknown = 0;
+      let ok = 0;
+      targets.forEach((target) => {
+        const hit = traditionalSeoBrokenLinkStatusForTarget(target, propertyUrl, map);
+        const kind = String(hit?.kind || 'unknown').toLowerCase();
+        if (kind === 'broken') broken += 1;
+        else if (kind === 'ok') ok += 1;
+        else unknown += 1;
+      });
+      if (broken > 0) {
+        return { status: 'fail', note: `Broken: ${broken} same-site outbound link(s).` };
+      }
+      if (unknown > 0 && ok === 0) {
+        return {
+          status: 'not_checked',
+          note: 'Not checked (blocked) — Squarespace rate limit or probes unresolved.'
+        };
+      }
+      return { status: 'pass', note: 'No 404/410 on same-site outbound links' };
+    }
+
+    function traditionalSeoSyncLiveBrokenPageResults(pageUrls, propertyUrl) {
+      const prop = String(propertyUrl || traditionalSeoEffectivePropertyUrl() || '').trim();
+      const urls = (Array.isArray(pageUrls) ? pageUrls : []).map((u) => String(u || '').trim()).filter(Boolean);
+      if (!urls.length) return;
+      const now = new Date().toISOString();
+      const st = TRADITIONAL_SEO_STATE;
+      if (!(st.brokenByUrl instanceof Map)) st.brokenByUrl = new Map();
+      urls.forEach((pageUrl) => {
+        const hit = traditionalSeoBrokenStatusFromLiveProbes(pageUrl, prop);
+        const record = {
+          page_url: pageUrl,
+          checked_at: now,
+          outcome: 'checked',
+          status: hit.status,
+          note: hit.note
+        };
+        st.brokenByUrl.set(pageUrl, record);
+        traditionalSeoLandingComparableVariants(pageUrl, prop).forEach((variant) => {
+          if (variant) st.brokenByUrl.set(variant, { ...record, page_url: variant });
+        });
+      });
+    }
+
+    function traditionalSeoApplyRecheckBrokenSnapshot(brokenRow, pageUrl) {
+      if (!brokenRow || !pageUrl) return;
+      const st = TRADITIONAL_SEO_STATE;
+      if (!(st.brokenByUrl instanceof Map)) st.brokenByUrl = new Map();
+      const prop = traditionalSeoEffectivePropertyUrl();
+      const record = {
+        page_url: brokenRow.page_url || pageUrl,
+        checked_at: brokenRow.checked_at || new Date().toISOString(),
+        outcome: brokenRow.outcome,
+        status: brokenRow.status,
+        note: brokenRow.note
+      };
+      st.brokenByUrl.set(pageUrl, record);
+      traditionalSeoLandingComparableVariants(pageUrl, prop).forEach((variant) => {
+        if (variant) st.brokenByUrl.set(variant, { ...record, page_url: variant });
+      });
+    }
+
     function traditionalSeoCollectQaGateAliasKeys(rawUrl, propertyUrl = '') {
       const keys = new Set();
       const addRaw = (v) => {
@@ -98539,6 +98857,19 @@ Confidence: ${c}`;
       return typeof hit === 'string' ? hit : String(hit.checked_at || '');
     }
 
+    function traditionalSeoRuleCheckedAt(ruleKey, url, evalNow) {
+      const rk = String(ruleKey || '');
+      if (rk === 'broken_links_no_404') {
+        const stored = traditionalSeoBrokenResultForUrl(url);
+        if (stored?.checked_at) return stored.checked_at;
+      }
+      if (rk === 'schema_present_core' || rk === 'schema_qa_gate_page') {
+        if (TRADITIONAL_SEO_STATE.pageReauditSchemaAt) return TRADITIONAL_SEO_STATE.pageReauditSchemaAt;
+      }
+      const renderAt = traditionalSeoCheckedOnForUrl(url);
+      return renderAt || evalNow || '';
+    }
+
     window.tradSeoApplyRenderSnapshot = function tradSeoApplyRenderSnapshot(body) {
       const st = TRADITIONAL_SEO_STATE;
       st.renderRun = body?.run || null;
@@ -98724,6 +99055,7 @@ Confidence: ${c}`;
         }
       }
       if (key === 'schema_present_core') {
+        if (context?.schemaBlocked === true) return 'not_checked';
         if (schemaTypes.length > 0) {
           const hasCoreType = schemaTypes.some((type) => ['organization', 'website', 'webpage', 'breadcrumblist'].includes(type));
           if (hasCoreType) return 'pass';
@@ -98871,6 +99203,7 @@ Confidence: ${c}`;
       }
       if (key === 'schema_qa_gate_page') {
         if (traditionalSeoShouldExcludeUrlFromTraditionalAudit(url)) return 'pass';
+        if (context?.schemaBlocked === true) return 'not_checked';
         if (!qaSignal) return 'warn';
         const qaSt = traditionalSeoQaGateRowStatus(qaSignal);
         if (qaSt === 'block_deploy') return 'fail';
@@ -98916,13 +99249,15 @@ Confidence: ${c}`;
       if (key === 'broken_links_no_404') {
         if (traditionalSeoShouldExcludeUrlFromTraditionalAudit(url)) return 'pass';
         if (extractSignal?.excludedFromAudit === true) return 'pass';
-        const storedBroken = traditionalSeoBrokenResultForUrl(url);
-        if (storedBroken) {
-          const st = String(storedBroken.status || storedBroken.outcome || '').toLowerCase();
-          if (st === 'not_checked') return 'not_checked';
-          if (st === 'fail') return 'fail';
-          if (st === 'pass') return 'pass';
-          return 'warn';
+        if (context?.preferLiveBroken !== true) {
+          const storedBroken = traditionalSeoBrokenResultForUrl(url);
+          if (storedBroken) {
+            const st = String(storedBroken.status || storedBroken.outcome || '').toLowerCase();
+            if (st === 'not_checked') return 'not_checked';
+            if (st === 'fail') return 'fail';
+            if (st === 'pass') return 'pass';
+            return 'warn';
+          }
         }
         if (context?.skipBrokenLive === true) return 'not_checked';
         if (!extractSignal || extractSignal.requestOk === false) return 'warn';
@@ -99976,6 +100311,10 @@ Confidence: ${c}`;
         return traditionalSeoEvaluateCanonicalRule(pageUrl, ex).note;
       }
       if (rk === 'schema_qa_gate_page') {
+        if (TRADITIONAL_SEO_STATE.pageReauditSchemaBlocked) {
+          return TRADITIONAL_SEO_STATE.pageReauditSchemaReason
+            || 'Not checked (blocked) — Squarespace 429 on schema crawl';
+        }
         const qa = traditionalSeoSignalMapGetWithUrlAliases(maps.qaGate, pageUrl, prop);
         if (!qa || typeof qa !== 'object') {
           return 'No saved schema check is available for this page. Re-audit the page to check it.';
@@ -100003,6 +100342,10 @@ Confidence: ${c}`;
         return `${body}${serviceScope}${skipped}`;
       }
       if (rk === 'schema_present_core') {
+        if (TRADITIONAL_SEO_STATE.pageReauditSchemaBlocked) {
+          return TRADITIONAL_SEO_STATE.pageReauditSchemaReason
+            || 'Not checked (blocked) — Squarespace 429 on schema crawl';
+        }
         const types = Array.isArray(sc?.schemaTypes)
           ? sc.schemaTypes.map((t) => String(t || '').toLowerCase())
           : [];
@@ -100050,6 +100393,9 @@ Confidence: ${c}`;
         }
         if (!gsc) {
           return 'No GSC inspection cached — click Refresh GSC URL Inspection (or run a single-page re-audit with GSC refresh).';
+        }
+        if (gsc.quotaExceeded === true || traditionalSeoGscInspectLooksQuota(gsc, gsc.httpStatus, gsc)) {
+          return 'Not checked (blocked) — GSC URL Inspection quota exceeded. Try again later.';
         }
         const audit = traditionalSeoGscInspectDeriveStatus(pageUrl, gsc);
         const idx =
@@ -100317,7 +100663,7 @@ Confidence: ${c}`;
         if (ringEl) ringEl.style.background = traditionalSeoDonutBackground(0, 0, 0);
         if (centerEl) centerEl.textContent = '—';
         if (bigEl) bigEl.textContent = '—';
-        bodyEl.innerHTML = '<tr><td colspan="5" style="color:#94a3b8;">No stored results for this URL — run Traditional SEO Audit.</td></tr>';
+        bodyEl.innerHTML = '<tr><td colspan="6" style="color:#94a3b8;">No stored results for this URL — run Traditional SEO Audit.</td></tr>';
       } else {
         bodyEl.innerHTML = hits.map((row) => {
           const rk = String(row.rule_key || '');
@@ -100338,6 +100684,7 @@ Confidence: ${c}`;
               <td style="min-width:260px;">${escapeHtml(ruleName)}</td>
               <td>${escapeHtml(String(row.rule_category || rule.category || 'general'))}</td>
               <td>${traditionalSeoStatusPill(row.status)}</td>
+              <td style="font-size:0.72rem;color:#94a3b8;white-space:nowrap;">${escapeHtml(formatTraditionalSeoTimestamp(row.checked_at || traditionalSeoRuleCheckedAt(rk, target, TRADITIONAL_SEO_STATE.lastEvaluationAt)))}</td>
               ${bypassCell}
               <td class="traditional-seo-rule-note" data-rule-key="${traditionalSeoEscapeAttr(rk)}" style="font-size:0.76rem;color:#94a3b8;">${escapeHtml(notePrefix)}${escapeHtml(note)}</td>
             </tr>`;
@@ -101671,7 +102018,7 @@ Confidence: ${c}`;
             <td>${tierLabel}</td>
             <td>${ruleCell}</td>
             <td>${statusCell}</td>
-            <td class="traditional-seo-metric-cell">${escapeHtml(formatTraditionalSeoTimestamp(traditionalSeoCheckedOnForUrl(displayUrl) || traditionalSeoCheckedOnForUrl(urlRaw)))}</td>
+            <td class="traditional-seo-metric-cell">${escapeHtml(formatTraditionalSeoTimestamp(row.checked_at || traditionalSeoCheckedOnForUrl(displayUrl) || traditionalSeoCheckedOnForUrl(urlRaw)))}</td>
             <td style="word-break: break-all;">${urlCell}</td>
             <td style="font-size:0.76rem;color:var(--dark-text);max-width:12rem;">${kwCell || '—'}</td>
             <td class="traditional-seo-metric-cell">${escapeHtml(traditionalSeoCountCell(internalBacklinksN))}</td>
@@ -101768,7 +102115,9 @@ Confidence: ${c}`;
         pct: document.getElementById('traditional-seo-eval-progress-percent'),
         elapsed: document.getElementById('traditional-seo-eval-progress-elapsed'),
         eta: document.getElementById('traditional-seo-eval-progress-eta'),
-        cancelBtn: document.getElementById('traditional-seo-eval-progress-cancel')
+        cancelBtn: document.getElementById('traditional-seo-eval-progress-cancel'),
+        checks: document.getElementById('traditional-seo-eval-progress-checks'),
+        alive: document.getElementById('traditional-seo-eval-progress-alive')
       };
     }
 
@@ -101804,6 +102153,55 @@ Confidence: ${c}`;
         }
         eta.textContent = etaLabel;
       }
+      const { alive } = traditionalSeoEvalProgressDom();
+      if (alive) {
+        const last = st.trackPhaseAt || st.startedAt;
+        const stalled = last && (Date.now() - last) > 45000 && st.trackTotal > 0 && st.trackDone < st.trackTotal;
+        alive.textContent = stalled ? 'Stalled — still waiting on the current step' : 'Alive';
+        alive.style.color = stalled ? '#f59e0b' : '#94a3b8';
+      }
+    }
+
+    function traditionalSeoEvalProgressPaintChecks() {
+      const { checks } = traditionalSeoEvalProgressDom();
+      if (!checks) return;
+      const items = TRADITIONAL_SEO_EVAL_PROGRESS.checks || [];
+      if (!items.length) {
+        checks.innerHTML = '';
+        checks.style.display = 'none';
+        return;
+      }
+      checks.style.display = '';
+      checks.innerHTML = items.map((item) => {
+        const st = String(item.status || 'pending');
+        const mark = st === 'ok' ? 'success' : st === 'fail' ? 'failed' : st === 'running' ? 'running' : 'pending';
+        const color = st === 'fail' ? '#ef4444' : st === 'ok' ? '#86efac' : '#cbd5e1';
+        const extra = item.detail ? ` — ${String(item.detail)}` : '';
+        return `<li data-check-id="${traditionalSeoEscapeAttr(item.id)}" style="margin:0.2rem 0;color:${color};">${escapeHtml(mark)}: ${escapeHtml(item.label)}${escapeHtml(extra)}</li>`;
+      }).join('');
+    }
+
+    function traditionalSeoEvalProgressChecksReset(items) {
+      TRADITIONAL_SEO_EVAL_PROGRESS.checks = (Array.isArray(items) ? items : []).map((item) => ({
+        id: String(item.id || ''),
+        label: String(item.label || item.id || ''),
+        status: 'pending',
+        detail: ''
+      }));
+      traditionalSeoEvalProgressPaintChecks();
+    }
+
+    function traditionalSeoEvalProgressCheck(id, status, detail) {
+      const items = TRADITIONAL_SEO_EVAL_PROGRESS.checks || [];
+      const hit = items.find((item) => item.id === id);
+      if (hit) {
+        hit.status = status;
+        if (detail != null) hit.detail = String(detail);
+      }
+      if (status === 'running') {
+        TRADITIONAL_SEO_EVAL_PROGRESS.trackPhaseAt = Date.now();
+      }
+      traditionalSeoEvalProgressPaintChecks();
     }
 
     function traditionalSeoEvalProgressOpen(refreshAudit, titleOverride) {
@@ -101817,6 +102215,8 @@ Confidence: ${c}`;
       TRADITIONAL_SEO_EVAL_PROGRESS.trackTotal = 0;
       TRADITIONAL_SEO_EVAL_PROGRESS.trackPhaseAt = 0;
       TRADITIONAL_SEO_EVAL_PROGRESS.cancelled = false;
+      if (!Array.isArray(TRADITIONAL_SEO_EVAL_PROGRESS.checks)) TRADITIONAL_SEO_EVAL_PROGRESS.checks = [];
+      traditionalSeoEvalProgressPaintChecks();
       title.textContent = titleOverride
         ? String(titleOverride)
         : (refreshAudit
@@ -102115,6 +102515,7 @@ Confidence: ${c}`;
         const implPayloads = await traditionalSeoEnsureQaPayloadWithRemoteFallback(propertyUrl);
         traditionalSeoMarkEvaluationSources(implPayloads);
         const signalMaps = traditionalSeoBuildSignalMaps(audit, implPayloads, propertyUrl);
+        traditionalSeoApplyPageReauditSignals(signalMaps, propertyUrl);
         TRADITIONAL_SEO_STATE.lastSignalMaps = signalMaps;
         if (propertyUrl) TRADITIONAL_SEO_STATE.lastPropertyUrl = propertyUrl;
         await traditionalSeoEnsureRuleOverridesLoaded();
@@ -102401,7 +102802,7 @@ Confidence: ${c}`;
       const refreshAudit = options?.refreshAudit === true;
       /** Full-site HTML extract refresh is expensive; only ② / save / full-audit paths pass true. */
       const refreshExtractability = options?.refreshExtractability === true;
-      const skipBrokenLive = options?.skipBrokenLive === true || refreshExtractability !== true;
+      const livePageReaudit = options?.livePageReaudit === true;
       /** Opt-in: live Search Console URL Inspection API during this run (slow). Use Refresh GSC URL Inspection instead for routine updates. */
       const runGscUrlInspection = options?.runGscUrlInspection === true;
       /**
@@ -102423,6 +102824,10 @@ Confidence: ${c}`;
       }
       if (partialPageUrls.length && !priorRows.length) partialPageUrls = [];
       const isPartialPageRescore = partialPageUrls.length > 0;
+      const skipBrokenLive = options?.skipBrokenLive === true
+        || (options?.skipBrokenLive !== false
+          && refreshExtractability !== true
+          && !(isPartialPageRescore && livePageReaudit));
       const runBtn = document.getElementById('traditional-seo-run-audit-btn');
       const runFullBtn = document.getElementById('traditional-seo-run-full-audit-btn');
       const gscRefreshBtnEval = document.getElementById('traditional-seo-refresh-gsc-inspection-btn');
@@ -102445,15 +102850,17 @@ Confidence: ${c}`;
           await new Promise((resolve) => setTimeout(resolve, 1500));
         }
 
-        traditionalSeoEvalProgressOpen(
-          refreshAudit,
-          isPartialPageRescore ? 'Re-auditing single page…' : undefined
-        );
+        if (options?.skipProgressOpen !== true) {
+          traditionalSeoEvalProgressOpen(
+            refreshAudit,
+            isPartialPageRescore ? 'Re-auditing single page…' : undefined
+          );
+        }
         TRADITIONAL_SEO_STATE.seoEvalInFlight = true;
         renderTraditionalSeoResultsTable();
         traditionalSeoEvalThrowIfCancelled();
         traditionalSeoEvalProgressStage('Loading saved audit data…', 10);
-        const audit = await traditionalSeoLoadAuditData(true);
+        let audit = await traditionalSeoLoadAuditData(true);
         if (!audit) throw new Error('No audit data available. Run a full audit first.');
         traditionalSeoEvalThrowIfCancelled();
         const propertyUrl = String(traditionalSeoEffectivePropertyUrl() || '').trim();
@@ -102495,6 +102902,27 @@ Confidence: ${c}`;
           await new Promise((resolve) => setTimeout(resolve, 0));
         }
         traditionalSeoEvalThrowIfCancelled();
+        if (isPartialPageRescore && livePageReaudit) {
+          if (TRADITIONAL_SEO_STATE.pageReauditSchemaPage || TRADITIONAL_SEO_STATE.pageReauditSchemaBlocked) {
+            traditionalSeoEvalProgressStage('Using this page’s live schema crawl…', 40);
+            audit = traditionalSeoMergeSchemaAuditPages(
+              audit,
+              TRADITIONAL_SEO_STATE.pageReauditSchemaPage ? [TRADITIONAL_SEO_STATE.pageReauditSchemaPage] : [],
+              propertyUrl
+            );
+          } else {
+            traditionalSeoEvalProgressStage('Live schema crawl + QA gate for this page…', 40);
+            await traditionalSeoLiveRefreshPageSchemaAndQa(propertyUrl, partialPageUrls);
+            const auditAfterSchema = await traditionalSeoLoadAuditData(false);
+            if (auditAfterSchema) {
+              audit = traditionalSeoMergeSchemaAuditPages(
+                auditAfterSchema,
+                TRADITIONAL_SEO_STATE.pageReauditSchemaPage ? [TRADITIONAL_SEO_STATE.pageReauditSchemaPage] : [],
+                propertyUrl
+              );
+            }
+          }
+        }
         const tableRules = collectTraditionalSeoRulesFromTable();
         const rulesPrecheck = (tableRules.length ? tableRules : (TRADITIONAL_SEO_STATE.rules || []).slice()).filter(
           (r) => r.enabled !== false
@@ -102593,6 +103021,7 @@ Confidence: ${c}`;
         const implPayloads = await traditionalSeoEnsureQaPayloadWithRemoteFallback(propertyUrl);
         traditionalSeoMarkEvaluationSources(implPayloads);
         const signalMaps = traditionalSeoBuildSignalMaps(audit, implPayloads, propertyUrl);
+        traditionalSeoApplyPageReauditSignals(signalMaps, propertyUrl);
         TRADITIONAL_SEO_STATE.lastSignalMaps = signalMaps;
         if (propertyUrl) TRADITIONAL_SEO_STATE.lastPropertyUrl = propertyUrl;
         await traditionalSeoEnsureRuleOverridesLoaded();
@@ -102614,8 +103043,12 @@ Confidence: ${c}`;
             },
             isPartialPageRescore ? { onlyPageUrls: partialPageUrls } : undefined
           );
+          if (livePageReaudit && isPartialPageRescore) {
+            traditionalSeoSyncLiveBrokenPageResults(partialPageUrls, propertyUrl);
+          }
         }
         const techFoundation = traditionalSeoReadTechFoundation(implPayloads.tech);
+        const preferLiveBroken = livePageReaudit && isPartialPageRescore;
         const context = {
           techScore: traditionalSeoToNum(audit?.scores?.technicalBasics?.score ?? audit?.scores?.technical?.score, 70),
           schemaScore: traditionalSeoToNum(audit?.scores?.contentSchema?.score ?? audit?.scores?.schemaScore, 70),
@@ -102625,7 +103058,10 @@ Confidence: ${c}`;
           evaluatedUrls: urls,
           signalMaps,
           targetKeywordByUrl: keywordLookup,
-          skipBrokenLive
+          skipBrokenLive,
+          preferLiveBroken,
+          schemaBlocked: TRADITIONAL_SEO_STATE.pageReauditSchemaBlocked === true,
+          schemaBlockedReason: TRADITIONAL_SEO_STATE.pageReauditSchemaReason || ''
         };
 
         const pageRules = rules.filter((r) => String(r.scope || 'page').toLowerCase() !== 'sitewide');
@@ -102638,6 +103074,7 @@ Confidence: ${c}`;
           90
         );
         const pageRows = [];
+        const evalNow = new Date().toISOString();
         urlsToScore.forEach((url) => {
           const tier = String(resolveTier(url) || 'unmapped');
           const metric = traditionalSeoMetricLookupGet(metricLookup, url, propertyUrl);
@@ -102663,7 +103100,8 @@ Confidence: ${c}`;
               rule_weight: Math.max(0, traditionalSeoToNum(rule.weight, 1)),
               clicks: metric.clicks || 0,
               impressions: metric.impressions || 0,
-              target_keyword: targetKeyword
+              target_keyword: targetKeyword,
+              checked_at: traditionalSeoRuleCheckedAt(rule.rule_key, url, evalNow)
             });
           });
         });

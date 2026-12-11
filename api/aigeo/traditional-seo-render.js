@@ -10,6 +10,9 @@ import { runSiteChecks } from '../../lib/fault-monitor/site-checks.js';
 import { groupHealthRows } from '../../lib/fault-monitor/health-panel.js';
 import { loadRunPages, loadLatestPage } from '../../lib/trad-seo-render/pages-store.js';
 import { brokenTickReply, loadBrokenPages, loadPreviousBroken, tickBrokenLinks } from '../../lib/trad-seo-render/broken-job.js';
+import { urlKey } from '../../lib/fault-monitor/prefetch.js';
+import { persistQaRow, persistRunIdForPageRecheck, persistSchemaPage } from '../../lib/trad-seo-render/page-reaudit.js';
+import { schemaAuditOneUrl } from '../schema-audit.js';
 
 function need(key) {
   const v = process.env[key];
@@ -98,15 +101,81 @@ async function handleTick(sb, body, res) {
   return sendJson(res, 200, { ok: true, run_id: runId, ...tick });
 }
 
+async function snapshotRunningFull(sb) {
+  const running = await latestRunningTradSeoRun(sb);
+  if (!running) return null;
+  return {
+    run_id: running.id,
+    status: running.status,
+    cursor: running.cursor,
+    pages_checked: running.pages_checked,
+    pages_planned: running.pages_planned,
+    last_tick_at: running.last_tick_at
+  };
+}
+
 async function handleRecheck(sb, body, res) {
   const url = String(body.url || '').trim();
   if (!/^https:\/\/(www\.)?alanranger\.com/i.test(url)) {
     return sendJson(res, 400, { ok: false, error: 'url must be an alanranger.com page' });
   }
-  const latest = await latestTradSeoRun(sb);
-  const result = await recheckUrl(sb, url, latest?.id || null);
+  const runningBefore = await snapshotRunningFull(sb);
+  const persistId = await persistRunIdForPageRecheck(sb);
+  const result = await recheckUrl(sb, url, persistId);
   const page = await loadLatestPage(sb, url);
-  return sendJson(res, 200, { ok: true, url, ...result, page });
+  let broken = null;
+  if (persistId && page?.page_url) {
+    await tickBrokenLinks(sb, persistId, [{
+      page_url: page.page_url,
+      extract_row: page.extract_row,
+      outcome: page.outcome,
+      reason: page.reason
+    }], { budgetMs: 120000 });
+    const key = urlKey(page.page_url);
+    const rows = await loadBrokenPages(sb, persistId);
+    broken = rows.find((b) => urlKey(b.page_url) === key) || null;
+  }
+  const runningAfter = await snapshotRunningFull(sb);
+  return sendJson(res, 200, {
+    ok: true,
+    url,
+    ...result,
+    page,
+    broken,
+    persist_run_id: persistId,
+    running_full: runningAfter,
+    running_full_before: runningBefore
+  });
+}
+
+async function handleSchemaOne(sb, body, res) {
+  const url = String(body.url || '').trim();
+  if (!/^https:\/\/(www\.)?alanranger\.com/i.test(url)) {
+    return sendJson(res, 400, { ok: false, error: 'url must be an alanranger.com page' });
+  }
+  const runningBefore = await snapshotRunningFull(sb);
+  const crawled = await schemaAuditOneUrl(url);
+  let schemaSaved = { saved: false };
+  let qaSaved = { saved: false };
+  if (!crawled.blocked && crawled.page) {
+    schemaSaved = await persistSchemaPage(sb, crawled.page);
+  }
+  if (!crawled.blocked && crawled.qaRow) {
+    qaSaved = await persistQaRow(sb, String(body.propertyUrl || 'https://www.alanranger.com').trim(), crawled.qaRow);
+  }
+  const runningAfter = await snapshotRunningFull(sb);
+  return sendJson(res, 200, {
+    ok: true,
+    url,
+    page: crawled.page,
+    qaRow: crawled.qaRow,
+    blocked: crawled.blocked === true,
+    reason: crawled.reason || null,
+    schema_saved: schemaSaved,
+    qa_saved: qaSaved,
+    running_full: runningAfter,
+    running_full_before: runningBefore
+  });
 }
 
 async function handleCancel(sb, body, res) {
@@ -150,7 +219,8 @@ const ACTIONS = {
   tick: handleTick,
   cancel: handleCancel,
   recheck: handleRecheck,
-  'broken-tick': handleBrokenTick
+  'broken-tick': handleBrokenTick,
+  'schema-one': handleSchemaOne
 };
 
 export default async function handler(req, res) {

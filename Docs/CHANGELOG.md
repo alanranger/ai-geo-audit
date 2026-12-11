@@ -2,6 +2,14 @@
 
 All notable changes to the AI GEO Audit Dashboard project will be documented in this file.
 
+## [2026-12-11] - Re-audit page runs every check live for that URL (Q1351)
+
+**Problem:** Traditional SEO **Re-audit page** kept stored broken-link and schema/QA results. Example: Issue 8 blog still failed Broken links from an 11:48 job after the 404 was removed, and Core schema / Schema QA stayed on “not in cached audit” / “no saved check”. Recheck also wrote into a running full ①.
+
+**Change:** Page re-audit persists render + broken-link rows onto the latest **done** `trad_seo` run (or a `page_reaudit` run), never a running ①. Schema + QA are crawled for that one URL and merged into `audit_results.schema_pages_detail` and the QA snapshot. Progress modal lists each step with success/failed. Each rule stores its own `checked_at`. Blocked 429s become Not checked (blocked), not the old result.
+
+**Tests:** `test/page-reaudit-merge.test.js`; Playwright `scripts/playwright-q1351-reaudit-page.mjs` on the Issue 8 blog URL after deploy.
+
 ## [2026-12-10] - Hide campaign cards when every board placement is cancelled (Q1035)
 
 **Problem:** PnM Kick-Starter still showed on 14 Dec after GPT set all three `platform_state` values to `cancelled`. `stage` stays `preview_review` (CHECK), the board payload omitted `platform_state`, and `placementStatus` treated those rows as waiting-window / story-ready.
