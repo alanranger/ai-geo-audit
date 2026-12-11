@@ -52,16 +52,14 @@ await page.locator('#mk-waiting').screenshot({ path: path.join(OUT, 'q1050-waiti
 await page.locator('#mk-waiting tbody tr').filter({ hasText: HAY }).locator('[data-mks-item]').click();
 await page.waitForSelector('#mks-panel .mks-brief textarea', { state: 'attached', timeout: 30000 });
 const pack = await page.evaluate(() => {
-  const panel = document.getElementById('mks-panel');
-  panel?.querySelectorAll('details').forEach((d) => { d.open = true; });
-  const boxes = [...(panel?.querySelectorAll('textarea') || [])].map((ta) => ({ len: (ta.value || '').length, ready: /APPROVED\s*\/\s*READY/i.test(ta.value || ''), subjects: ((ta.value || '').match(/Subject:/gi) || []).length, head: (ta.value || '').replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[email]').slice(0, 180) }));
-  const body = (panel?.innerText || '').replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[email]');
-  const picked = boxes.find((b) => b.subjects || b.ready) || boxes[0] || { len: 0, ready: false, subjects: 0, head: '' };
-  return { ...picked, boxes, bodySubjects: (body.match(/Subject:/gi) || []).length, bodyReady: /APPROVED\s*\/\s*READY/i.test(body) };
+  document.querySelectorAll('#mks-panel details').forEach((d) => { d.open = true; });
+  const t = [...document.querySelectorAll('#mks-panel textarea')].map((ta) => ta.value || '').sort((a, b) => b.length - a.length)[0] || '';
+  const body = document.getElementById('mks-panel')?.innerText || '';
+  const text = `${t}\n${body}`;
+  return { subjects: (text.match(/Subject:/gi) || []).length, ready: /APPROVED\s*\/\s*READY/i.test(text), len: t.length };
 });
-console.log('pack-debug', JSON.stringify({ ...pack, boxes: pack.boxes }, null, 2));
-assert.ok(pack.subjects === 6 || pack.bodySubjects === 6, `six Subject lines, got textarea=${pack.subjects} body=${pack.bodySubjects} boxes=${JSON.stringify(pack.boxes)}`);
-assert.equal(pack.ready || pack.bodyReady, true);
+assert.equal(pack.subjects, 6, `six Subject lines, got ${pack.subjects}`);
+assert.equal(pack.ready, true);
 await page.locator('#mks-panel').screenshot({ path: path.join(OUT, 'q1050-waiting-hay-woods-open.png') });
 
 const extras = snap.rows.filter((r) => r.channel === 'Outlook' && !HAY.test(r.what)).map((r) => `${r.due} ${r.what}`);

@@ -236,6 +236,19 @@ test('a weekly placeholder is superseded when a theme campaign covers that week;
   assert.equal(empty[0].steps.find((s) => s.is_email).state.status, 'late');
 });
 
+test('stored Outlook brief overlays the generated step with the same key (ready pack, moved day)', () => {
+  const key = 'step|2026-12-07|Outlook personal notes|2026-12-07';
+  const generated = { key, week: '2026-12-07', day: '2026-12-07', scheduled_day: '2026-12-07', channel: 'Outlook personal notes', step: 'Personal note to past clients: "Last places Hay Woods walk Sat 2 Jan"', brief: 'Short, personal, after you approve the names' };
+  const register = [{ step_key: key, week_start: '2026-12-14', scheduled_day: '2026-12-14', channel: 'Outlook personal notes', step: 'Personal Hay Woods invitation — Alan sends six individual emails', brief: 'APPROVED / READY — six messages\nSubject: one\nSubject: two', covers: [], featured: [], lead_names: [] }];
+  const weeks = [{ week: '2026-12-07', steps: [generated] }];
+  applyStepStatus(weeks, base({ today: '2026-12-11' }), register);
+  const s = weeks[0].steps.find((x) => x.key === key);
+  assert.match(s.step, /Hay Woods invitation/);
+  assert.match(s.brief, /APPROVED \/ READY/);
+  assert.equal(s.day, '2026-12-14');
+  assert.equal((s.brief.match(/Subject:/g) || []).length, 2);
+});
+
 test('register weekly email after the week rolls off is superseded by that week\'s theme send, not late', () => {
   const key = 'step|2026-11-23|Squarespace email|2026-11-26';
   const register = [{ step_key: key, week_start: '2026-11-23', scheduled_day: '2026-11-26', channel: 'Squarespace email', step: 'Main email', is_email: true, covers: [], featured: [], lead_names: [] }];
