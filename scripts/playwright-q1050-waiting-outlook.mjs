@@ -29,6 +29,11 @@ await page.waitForFunction(() => {
   const hay = [...document.querySelectorAll('#mk-waiting tbody tr')].find((tr) => /Hay Woods/i.test(tr.textContent || ''));
   return !!hay?.querySelector('[data-mks-item]');
 }, null, { timeout: 180000 });
+const STEP_KEY = 'step|2026-12-07|Outlook personal notes|2026-12-07';
+await page.waitForFunction((key) => {
+  const b = window.stStepControls?.(key)?.brief || '';
+  return /APPROVED\s*\/\s*READY/i.test(b) && (b.match(/Subject:/gi) || []).length >= 6;
+}, STEP_KEY, { timeout: 180000 });
 await page.addStyleTag({ content: BLUR });
 
 const snap = await page.evaluate(() => {
@@ -54,9 +59,7 @@ await page.waitForSelector('#mks-panel .mks-brief textarea', { state: 'attached'
 const pack = await page.evaluate(() => {
   document.querySelectorAll('#mks-panel details').forEach((d) => { d.open = true; });
   const t = [...document.querySelectorAll('#mks-panel textarea')].map((ta) => ta.value || '').sort((a, b) => b.length - a.length)[0] || '';
-  const body = document.getElementById('mks-panel')?.innerText || '';
-  const text = `${t}\n${body}`;
-  return { subjects: (text.match(/Subject:/gi) || []).length, ready: /APPROVED\s*\/\s*READY/i.test(text), len: t.length };
+  return { subjects: (t.match(/Subject:/gi) || []).length, ready: /APPROVED\s*\/\s*READY/i.test(t), len: t.length };
 });
 assert.equal(pack.subjects, 6, `six Subject lines, got ${pack.subjects}`);
 assert.equal(pack.ready, true);
