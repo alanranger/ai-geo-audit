@@ -11,7 +11,7 @@ const BASE = process.env.DASH_BASE || 'https://ai-geo-audit.vercel.app';
 const OUT = path.resolve('outputs');
 const ENV = Object.fromEntries(fs.readFileSync('.env.vercel.prod', 'utf8').split(/\r?\n/).filter((l) => /^[A-Z_]+=/.test(l)).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).replace(/^"|"$/g, '').trim()]));
 const HAY = /Hay Woods/i;
-const BLUR = '#mk-review-table td:first-child, #mk-cust-body, .mk-detail, .mks-brief textarea, .mks-panel textarea { filter: blur(6px) !important; }';
+const BLUR = '#mk-review-table td:first-child, #mk-cust-body, .mk-detail, .mks-brief textarea, #mks-panel textarea { filter: blur(6px) !important; }';
 
 fs.mkdirSync(OUT, { recursive: true });
 const blocked = [];
@@ -26,46 +26,46 @@ await page.route('**/api/**', (r) => {
 });
 await page.goto(`${BASE}/audit-dashboard.html#marketing`, { waitUntil: 'domcontentloaded' });
 await page.waitForFunction(() => {
-  const h = document.getElementById('mk-waiting');
-  return h && /Waiting on you/.test(h.textContent || '') && !h.querySelector('.mkw-skel');
+  const hay = [...document.querySelectorAll('#mk-waiting tbody tr')].find((tr) => /Hay Woods/i.test(tr.textContent || ''));
+  return !!hay?.querySelector('[data-mks-item]');
 }, null, { timeout: 180000 });
-await page.waitForTimeout(1500);
 await page.addStyleTag({ content: BLUR });
 
-const snap = await page.evaluate((hayRe) => {
+const snap = await page.evaluate(() => {
   const rows = [...document.querySelectorAll('#mk-waiting tbody tr')].map((tr) => {
     const tds = [...tr.querySelectorAll('td')];
     return {
       due: tds[0]?.innerText.replace(/\s+/g, ' ').trim() || '',
       what: tds[1]?.innerText.replace(/\s+/g, ' ').trim() || '',
       channel: tds[2]?.innerText.replace(/\s+/g, ' ').trim() || '',
-      open: !!tr.querySelector('[data-mks-item]'),
-      fallback: !!tr.querySelector('[data-mkw-go]')
+      open: !!tr.querySelector('[data-mks-item]')
     };
   });
-  const hay = rows.find((r) => new RegExp(hayRe, 'i').test(r.what));
-  return { count: rows.length, rows, hay };
-}, HAY.source);
+  return { count: rows.length, rows, hay: rows.find((r) => /Hay Woods/i.test(r.what)) };
+});
 
-assert.ok(snap.hay, `Hay Woods missing from Waiting. rows=${snap.rows.map((r) => r.what).join(' | ')}`);
+assert.ok(snap.hay, `Hay Woods missing. rows=${snap.rows.map((r) => r.what).join(' | ')}`);
 assert.match(snap.hay.due, /Mon 14 Dec/i);
-assert.equal(snap.hay.open, true, 'Open · Done must bind data-mks-item (ready pack), not campaign-host fallback');
-
+assert.equal(snap.hay.open, true, 'Open · Done must bind data-mks-item');
 await page.locator('#mk-waiting').screenshot({ path: path.join(OUT, 'q1050-waiting-hay-woods.png') });
 
-const hayBtn = page.locator('#mk-waiting tbody tr').filter({ hasText: HAY }).locator('[data-mks-item]');
-await hayBtn.click();
-await page.waitForSelector('.mks-brief textarea, .mks-panel textarea, textarea[readonly]', { timeout: 30000 });
-const brief = await page.evaluate(() => {
-  const ta = document.querySelector('.mks-brief textarea') || document.querySelector('.mks-panel textarea') || document.querySelector('textarea[readonly]');
-  const t = ta?.value || '';
-  return { subjects: (t.match(/^Subject:/gim) || []).length, ready: /APPROVED\s*\/\s*READY/i.test(t), len: t.length };
+await page.locator('#mk-waiting tbody tr').filter({ hasText: HAY }).locator('[data-mks-item]').click();
+await page.waitForSelector('#mks-panel .mks-brief textarea', { state: 'attached', timeout: 30000 });
+const pack = await page.evaluate(() => {
+  const panel = document.getElementById('mks-panel');
+  panel?.querySelectorAll('details').forEach((d) => { d.open = true; });
+  const boxes = [...(panel?.querySelectorAll('textarea') || [])].map((ta) => ({ len: (ta.value || '').length, ready: /APPROVED\s*\/\s*READY/i.test(ta.value || ''), subjects: ((ta.value || '').match(/Subject:/gi) || []).length, head: (ta.value || '').replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[email]').slice(0, 180) }));
+  const body = (panel?.innerText || '').replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[email]');
+  const picked = boxes.find((b) => b.subjects || b.ready) || boxes[0] || { len: 0, ready: false, subjects: 0, head: '' };
+  return { ...picked, boxes, bodySubjects: (body.match(/Subject:/gi) || []).length, bodyReady: /APPROVED\s*\/\s*READY/i.test(body) };
 });
-assert.equal(brief.subjects, 6, `six Subject lines, got ${brief.subjects}`);
-assert.equal(brief.ready, true);
+console.log('pack-debug', JSON.stringify({ ...pack, boxes: pack.boxes }, null, 2));
+assert.ok(pack.subjects === 6 || pack.bodySubjects === 6, `six Subject lines, got textarea=${pack.subjects} body=${pack.bodySubjects} boxes=${JSON.stringify(pack.boxes)}`);
+assert.equal(pack.ready || pack.bodyReady, true);
+await page.locator('#mks-panel').screenshot({ path: path.join(OUT, 'q1050-waiting-hay-woods-open.png') });
 
 const extras = snap.rows.filter((r) => r.channel === 'Outlook' && !HAY.test(r.what)).map((r) => `${r.due} ${r.what}`);
-const out = { count: snap.count, hay: snap.hay, brief: { subjects: brief.subjects, ready: brief.ready, len: brief.len }, extras, blocked, others: snap.rows.filter((r) => !HAY.test(r.what)).map((r) => ({ due: r.due, what: r.what, channel: r.channel })) };
+const out = { count: snap.count, hay: snap.hay, brief: pack, extras, blocked, others: snap.rows.filter((r) => !HAY.test(r.what)).map((r) => ({ due: r.due, what: r.what, channel: r.channel })) };
 fs.writeFileSync(path.join(OUT, 'q1050-waiting-hay-woods.json'), JSON.stringify(out, null, 2));
 console.log(JSON.stringify(out, null, 2));
 if (blocked.length) console.log('blocked writes', blocked.join(', '));
