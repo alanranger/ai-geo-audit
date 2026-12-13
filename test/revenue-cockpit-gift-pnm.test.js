@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { FUNNEL_TIERS, unmappedBookingCats, renderMoneyByTierHtml } from '../lib/money-pages-by-tier.mjs';
 import { monthlyTotals, SHEET_CATEGORY_ORDERS, renderPositionHtml } from '../lib/revenue-position.mjs';
+import { sheetYtdTarget } from '../lib/funnel-targets.mjs';
 
 test('MONEY_PAGE_TIERS maps 1–12; leftover category revenue is unmapped', () => {
   const mapped = MONEY_PAGE_TIERS.flatMap((t) => t.categories || []).sort((a, b) => a - b);
@@ -71,6 +72,24 @@ test('Where we are now and the month chart include all 12 Booking Sheet categori
   const sandbox = { window: {} };
   vm.runInNewContext(fs.readFileSync(new URL('../lib/monthly-chart.js', import.meta.url), 'utf8'), sandbox);
   assert.equal(sandbox.window.MonthlyChart.categoryIds.join(','), '1,2,3,4,5,6,7,8,9,10,11,12');
+});
+
+test('Cockpit YTD target is the Booking Sheet YTD Targ (full current month, not day-prorata)', () => {
+  const w = [0.07521252934116325, 0.06067643446464093, 0.04000145481810577, 0.08232636606021268,
+    0.09632395441942966, 0.10365892349055628, 0.07802860955759541, 0.059322782171763656,
+    0.09301816004677799, 0.12141397128972423, 0.09990817859570883, 0.0901086357443213];
+  const cats = { 1: 666.6666666666666, 2: 1666.6666666666667, 3: 833.3333333333334, 4: 100, 5: -100,
+    6: 80, 7: 800, 8: 83, 9: -100, 10: 100, 11: 500, 12: 250 };
+  const dec = 11;
+  assert.equal(sheetYtdTarget(cats, [1], w, dec), 8000);
+  assert.equal(sheetYtdTarget(cats, [2], w, dec), 20000);
+  assert.equal(sheetYtdTarget(cats, [3], w, dec), 10000);
+  assert.equal(sheetYtdTarget(cats, [6, 7], w, dec), 10560);
+  assert.equal(sheetYtdTarget(cats, [10, 11], w, dec), 7200);
+  assert.equal(sheetYtdTarget(cats, [12], w, dec), 3000);
+  assert.equal(sheetYtdTarget(cats, [4, 5, 8, 9], w, dec), -204);
+  assert.equal(sheetYtdTarget(cats, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], w, dec), 58556);
+  assert.equal(sheetYtdTarget(cats, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], w, 10), 53280);
 });
 
 test('Where we are now defaults to Revenue, not GP', () => {

@@ -73,6 +73,7 @@ assert.equal(gbp(gift.ytd), -239, `gift YTD ${gift.ytd}`);
 assert.doesNotMatch(gift.ytd, /k/);
 assert.equal(gbp(table.totalMtd), 1101, `Total MTD ${table.totalMtd}`);
 assert.equal(gbp(table.totalYtd), 44917, `Total YTD ${table.totalYtd}`);
+assert.equal(gbp(table.totalYtdTgt), 58556, `Total YTD target ${table.totalYtdTgt} (sheet YTD Targ, full December)`);
 assert.doesNotMatch(table.totalYtd, /k/);
 assert.doesNotMatch(table.totalYtdTgt, /k/);
 assert.ok(!table.rows.some((r) => r.id === 'unmapped'), 'Unmapped should be hidden when every category is mapped');

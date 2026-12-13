@@ -2,6 +2,14 @@
 
 All notable changes to the AI GEO Audit Dashboard project will be documented in this file.
 
+## [2026-12-13] - Survival Cockpit YTD target includes the full current month (Q1225)
+
+**Problem:** Cockpit YTD TARGET was day-prorated (£54,597 on 13 Dec). The Booking Sheet YTD Targ counts the whole of the current month (Month No 12 = £58,556).
+
+**Change:** Cockpit YTD target uses the sheet rule: category mix (J) × 12 × Σ weighting(Jan..this month). Current month is in full. Where we are now “survival by today” stays day-prorated.
+
+**Tests:** `test/revenue-cockpit-gift-pnm.test.js`; Playwright total YTD target £58,556.
+
 ## [2026-12-13] - Where we are now defaults to Revenue, not GP (Q1225)
 
 **Problem:** First paint of Where we are now was GP, so booked/YTD/forecast did not match the Booking Sheet until Revenue was clicked.
