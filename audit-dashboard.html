@@ -106177,8 +106177,9 @@ Confidence: ${c}`;
       const rag       = rfCockpitRagFromProjected(projected, target);
       const trend     = rfCockpitTrend(series.points);
       const gpPct     = Number(series.gross_profit_pct);
-      const gpYtd     = ytd ? Number(ytd.gross_profit_ytd_gbp) : null;
-      const gpCell    = Number.isFinite(gpYtd)
+      const gpPass    = series.tier_id === 'gift_pnm';
+      const gpYtd     = gpPass ? null : (ytd ? Number(ytd.gross_profit_ytd_gbp) : null);
+      const gpCell    = gpPass ? '\u2014' : Number.isFinite(gpYtd)
         ? `${rfCockpitFmtGbp(gpYtd)} <span style="color:#94a3b8; font-size:0.72rem;">@ ${Number.isFinite(gpPct) ? gpPct.toFixed(0) : '?'}%</span>`
         : (Number.isFinite(gpPct) ? `<span style="color:#94a3b8;">@ ${gpPct.toFixed(0)}%</span>` : '\u2014');
       const trendIcon = trend === 'up' ? '\u2191' : (trend === 'down' ? '\u2193' : '\u2192');
@@ -106240,7 +106241,7 @@ Confidence: ${c}`;
         if (yt) {
           ytdT    += Number(yt.revenue_gbp) || 0;
           ytdTgtT += Number(yt.target_prorata_gbp) || 0;
-          gpYtdT  += Number(yt.gross_profit_ytd_gbp) || 0;
+          if (s.tier_id !== 'gift_pnm') gpYtdT += Number(yt.gross_profit_ytd_gbp) || 0;
         }
       }
       const ytdVarT = ytdTgtT > 0 ? ((ytdT - ytdTgtT) / ytdTgtT) * 100 : null;

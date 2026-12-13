@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { MONEY_PAGE_TIERS, synthesiseLegacyTierRevenueFromRow } from '../api/aigeo/revenue-funnel-summary.js';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { FUNNEL_TIERS, unmappedBookingCats, renderMoneyByTierHtml } from '../lib/money-pages-by-tier.mjs';
+import { FUNNEL_TIERS, unmappedBookingCats, renderMoneyByTierHtml, isPassThroughGpTier } from '../lib/money-pages-by-tier.mjs';
 import { monthlyTotals, SHEET_CATEGORY_ORDERS, renderPositionHtml } from '../lib/revenue-position.mjs';
 import { sheetYtdTarget } from '../lib/funnel-targets.mjs';
 
@@ -72,6 +72,12 @@ test('Where we are now and the month chart include all 12 Booking Sheet categori
   const sandbox = { window: {} };
   vm.runInNewContext(fs.readFileSync(new URL('../lib/monthly-chart.js', import.meta.url), 'utf8'), sandbox);
   assert.equal(sandbox.window.MonthlyChart.categoryIds.join(','), '1,2,3,4,5,6,7,8,9,10,11,12');
+});
+
+test('Gift / PnM is a GP pass-through: no GP of its own', () => {
+  assert.equal(isPassThroughGpTier('gift_pnm'), true);
+  assert.equal(isPassThroughGpTier('courses'), false);
+  assert.equal(isPassThroughGpTier('hire'), false);
 });
 
 test('Cockpit YTD target is the Booking Sheet YTD Targ (full current month, not day-prorata)', () => {

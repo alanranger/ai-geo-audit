@@ -59,10 +59,10 @@ await page.waitForTimeout(2000);
 const table = await page.evaluate(() => {
   const rows = [...document.querySelectorAll('#rf-survival-tbody tr[data-tier]')].map((tr) => {
     const td = [...tr.querySelectorAll('td')].map((c) => (c.textContent || '').replace(/\s+/g, ' ').trim());
-    return { id: tr.getAttribute('data-tier'), label: td[0], mtd: td[1], ytd: td[6], ytdTgt: td[7] };
+    return { id: tr.getAttribute('data-tier'), label: td[0], mtd: td[1], ytd: td[6], ytdTgt: td[7], gp: td[9] };
   });
   const tot = [...document.querySelectorAll('#rf-survival-tfoot td')].map((c) => (c.textContent || '').replace(/\s+/g, ' ').trim());
-  return { rows, totalMtd: tot[1], totalYtd: tot[6], totalYtdTgt: tot[7], html: document.querySelector('#rf-survival-table')?.innerText || '' };
+  return { rows, totalMtd: tot[1], totalYtd: tot[6], totalYtdTgt: tot[7], totalGp: tot[9], html: document.querySelector('#rf-survival-table')?.innerText || '' };
 });
 
 const gift = table.rows.find((r) => r.id === 'gift_pnm');
@@ -70,10 +70,13 @@ assert.ok(gift, `gift_pnm row missing: ${JSON.stringify(table.rows.map((r) => r.
 assert.match(gift.label, /Gift Vouchers & Pick n Mix \(net\)/);
 assert.equal(gbp(gift.mtd), 75, `gift MTD ${gift.mtd}`);
 assert.equal(gbp(gift.ytd), -239, `gift YTD ${gift.ytd}`);
+assert.match(gift.gp, /\u2014|—/, `gift GP must be em dash, got ${gift.gp}`);
+assert.doesNotMatch(gift.gp, /707/);
 assert.doesNotMatch(gift.ytd, /k/);
 assert.equal(gbp(table.totalMtd), 1101, `Total MTD ${table.totalMtd}`);
 assert.equal(gbp(table.totalYtd), 44917, `Total YTD ${table.totalYtd}`);
 assert.equal(gbp(table.totalYtdTgt), 58556, `Total YTD target ${table.totalYtdTgt} (sheet YTD Targ, full December)`);
+assert.equal(gbp(table.totalGp), 31197, `Total GP ${table.totalGp}`);
 assert.doesNotMatch(table.totalYtd, /k/);
 assert.doesNotMatch(table.totalYtdTgt, /k/);
 assert.ok(!table.rows.some((r) => r.id === 'unmapped'), 'Unmapped should be hidden when every category is mapped');

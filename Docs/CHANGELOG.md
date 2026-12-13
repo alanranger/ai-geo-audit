@@ -2,6 +2,14 @@
 
 All notable changes to the AI GEO Audit Dashboard project will be documented in this file.
 
+## [2026-12-13] - Gift / PnM cockpit GP is a pass-through (Q1322)
+
+**Problem:** Gift Vouchers & Pick n Mix (net) showed **£707 @ 0%** GP on YTD revenue **−£239**. Total GP was £31,904 instead of £31,197. Cause: `tierMonthMargin` applied voucher GP rates on months with positive net and used 0% on negative (redemption) months, so GP never netted down. £707 matching Courses Target/mo was coincidence.
+
+**Change:** That row is a pass-through. GP × MARGIN is **—** and it adds £0 to Total GP. GP is earned in the tier where the credit is spent.
+
+**Tests:** `test/revenue-cockpit-gift-pnm.test.js`; Playwright gift GP = —, Total GP £31,197.
+
 ## [2026-12-13] - Survival Cockpit YTD target includes the full current month (Q1225)
 
 **Problem:** Cockpit YTD TARGET was day-prorated (£54,597 on 13 Dec). The Booking Sheet YTD Targ counts the whole of the current month (Month No 12 = £58,556).

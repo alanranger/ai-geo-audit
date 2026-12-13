@@ -904,6 +904,7 @@ function tierMapOf(row) {
 
 /** This month's GP margin for a tier: its categories' revenue × each category's GP rate (the one GP method). */
 function tierMonthMargin(row, tierId) {
+  if (isPassThroughGpTier(tierId)) return 0;
   const cats = MONEY_PAGE_TIERS.find((t) => t.id === tierId)?.categories || [];
   const rates = FT?.gp_rates || {};
   let rev = 0;
@@ -914,16 +915,18 @@ function tierMonthMargin(row, tierId) {
     rev += Number(amount) || 0;
     gp += (Number(amount) || 0) * (rates[order] || 0);
   }
-  return rev > 0 ? gp / rev : (tierGpPct({ id: tierId }) || 0) / 100;
+  const own = tierGpPct({ id: tierId });
+  return rev > 0 ? gp / rev : (own || 0) / 100;
 }
 
 function tierPoint(row, tierMap, series) {
   const revenue = tierMap ? Number(tierMap[series.tier_id]) : null;
   const isNum = Number.isFinite(revenue);
+  const pass = isPassThroughGpTier(series.tier_id);
   return {
     month: row.period_start.slice(0, 7),
     revenue: isNum ? revenue : null,
-    gp: isNum ? revenue * tierMonthMargin(row, series.tier_id) : null,
+    gp: isNum && !pass ? revenue * tierMonthMargin(row, series.tier_id) : null,
     target: series.monthly_target,
     variance_pct: isNum ? variancePct(revenue, series.monthly_target) : null,
     is_partial: row.is_partial,
@@ -952,6 +955,10 @@ function buildTierHistory(history) {
 // vs share-of-revenue gap so the UI can highlight the imbalance.
 function skipForecastTier(id) {
   return id === 'unidentified' || id === 'unmapped' || id === 'gift_pnm';
+}
+
+function isPassThroughGpTier(id) {
+  return id === 'gift_pnm';
 }
 
 function buildProfitPyramid(tierHistory) {
@@ -1100,7 +1107,9 @@ function computeTierYtd(series) {
   const tt = tierTargetsFor(series.tier_id);
   const target = tt.ytd;
   const variance = target > 0 ? ((revenue - target) / target) * 100 : null;
-  const gpYtd = Number(ytdPoints.reduce((a, p) => a + (Number(p.gp) || 0), 0).toFixed(2));
+  const gpYtd = isPassThroughGpTier(series.tier_id)
+    ? null
+    : Number(ytdPoints.reduce((a, p) => a + (Number(p.gp) || 0), 0).toFixed(2));
   const monthsElapsed = monthIdx + (dayInMonth / dim);
   const annualisedRevenue = monthsElapsed > 0 ? (revenue / monthsElapsed) * 12 : null;
   return {
@@ -1112,7 +1121,7 @@ function computeTierYtd(series) {
     variance_pct: variance,
     gross_profit_ytd_gbp: gpYtd,
     run_rate_annual_revenue_gbp: annualisedRevenue == null ? null : Number(annualisedRevenue.toFixed(2)),
-    run_rate_annual_gp_gbp: revenue > 0 ? Number(((annualisedRevenue || 0) * (gpYtd / revenue)).toFixed(2)) : 0
+    run_rate_annual_gp_gbp: gpYtd == null || !(revenue > 0) ? 0 : Number(((annualisedRevenue || 0) * (gpYtd / revenue)).toFixed(2))
   };
 }
 
