@@ -32,23 +32,26 @@ await page.addInitScript((k) => {
   localStorage.removeItem('st-gp-chart-v1');
   localStorage.removeItem('st-gp-chart-v2');
 }, ENV.ARP_ADMIN_KEY);
-const localJs = {
-  '/audit-dashboard.html': { file: 'audit-dashboard.html', type: 'text/html; charset=utf-8' },
-  '/lib/monthly-chart.js': { file: 'lib/monthly-chart.js', type: 'application/javascript' },
-  '/lib/revenue-truth-controller.mjs': { file: 'lib/revenue-truth-controller.mjs', type: 'application/javascript' },
-  '/lib/revenue-position.mjs': { file: 'lib/revenue-position.mjs', type: 'application/javascript' }
-};
-await page.route('**/*', async (route) => {
-  const req = route.request();
-  const u = new URL(req.url());
-  if (req.method() !== 'GET' && u.pathname.startsWith('/api/')) {
-    return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"dry_run":true}' });
-  }
-  const hit = Object.entries(localJs).find(([p]) => u.pathname === p);
-  if (!hit) return route.fallback();
-  const [, spec] = hit;
-  return route.fulfill({ status: 200, contentType: spec.type, body: fs.readFileSync(spec.file, 'utf8') });
-});
+const LIVE = process.env.LIVE === '1';
+if (!LIVE) {
+  const localJs = {
+    '/audit-dashboard.html': { file: 'audit-dashboard.html', type: 'text/html; charset=utf-8' },
+    '/lib/monthly-chart.js': { file: 'lib/monthly-chart.js', type: 'application/javascript' },
+    '/lib/revenue-truth-controller.mjs': { file: 'lib/revenue-truth-controller.mjs', type: 'application/javascript' },
+    '/lib/revenue-position.mjs': { file: 'lib/revenue-position.mjs', type: 'application/javascript' }
+  };
+  await page.route('**/*', async (route) => {
+    const req = route.request();
+    const u = new URL(req.url());
+    if (req.method() !== 'GET' && u.pathname.startsWith('/api/')) {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"dry_run":true}' });
+    }
+    const hit = Object.entries(localJs).find(([p]) => u.pathname === p);
+    if (!hit) return route.fallback();
+    const [, spec] = hit;
+    return route.fulfill({ status: 200, contentType: spec.type, body: fs.readFileSync(spec.file, 'utf8') });
+  });
+}
 await page.goto(`${BASE}/audit-dashboard.html#revenue-truth`, { waitUntil: 'domcontentloaded' });
 await page.waitForFunction(() => document.querySelector('#rf-survival-tfoot td') && /£/.test(document.querySelector('#rf-survival-tfoot td:nth-child(2)')?.textContent || ''), null, { timeout: 240000 });
 await page.waitForTimeout(2000);
@@ -107,10 +110,13 @@ const chartShot = path.join(DRIVE, 'dec-chart-tooltip.png');
 await page.locator('#rt-monthly-chart').screenshot({ path: chartShot });
 fs.copyFileSync(chartShot, path.join(OUT, 'dec-chart-tooltip.png'));
 
-await page.click('#rt-position-body [data-pos-basis="rev"]');
-await page.waitForTimeout(400);
+const posPressed = await page.getAttribute('#rt-position-body [data-pos-basis="rev"]', 'aria-pressed');
+const gpPressed = await page.getAttribute('#rt-position-body [data-pos-basis="gp"]', 'aria-pressed');
+assert.equal(posPressed, 'true', 'Revenue must be the default Where we are now toggle');
+assert.equal(gpPressed, 'false', 'GP must not be pressed on first paint');
 const pos = await page.locator('#rt-position-body').innerText();
 assert.match(pos.replace(/\s+/g, ' '), /Booked £1,101/);
+assert.doesNotMatch(pos.replace(/\s+/g, ' '), /Booked £1,101 GP/);
 const posShot = path.join(DRIVE, 'where-we-are-now-revenue.png');
 await page.locator('#rt-position-body').screenshot({ path: posShot });
 fs.copyFileSync(posShot, path.join(OUT, 'where-we-are-now-revenue.png'));

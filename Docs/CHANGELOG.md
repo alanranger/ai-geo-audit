@@ -2,6 +2,14 @@
 
 All notable changes to the AI GEO Audit Dashboard project will be documented in this file.
 
+## [2026-12-13] - Where we are now defaults to Revenue, not GP (Q1225)
+
+**Problem:** First paint of Where we are now was GP, so booked/YTD/forecast did not match the Booking Sheet until Revenue was clicked.
+
+**Change:** `rtPosBasis` and `renderPositionHtml` default to `'rev'`. Cache-buster `?v=q1225-20261213c`.
+
+**Tests:** `test/revenue-cockpit-gift-pnm.test.js`; Playwright first paint (no Revenue click). Live: `LIVE=1 node scripts/playwright-verify-q1225-cockpit-gift-pnm.mjs`.
+
 ## [2026-12-13] - Survival Cockpit includes Gift Vouchers & Pick n Mix net (Q1225)
 
 **Problem:** Survival Cockpit summed only 6 commercial tiers, so Booking Sheet categories 4, 5, 8 and 9 were dropped. Dec 2026 Total MTD showed £629 vs sheet £704.12; Total YTD showed £45k vs sheet £44,519.63.

@@ -8,7 +8,7 @@ import { MONEY_PAGE_TIERS, synthesiseLegacyTierRevenueFromRow } from '../api/aig
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { FUNNEL_TIERS, unmappedBookingCats, renderMoneyByTierHtml } from '../lib/money-pages-by-tier.mjs';
-import { monthlyTotals, SHEET_CATEGORY_ORDERS } from '../lib/revenue-position.mjs';
+import { monthlyTotals, SHEET_CATEGORY_ORDERS, renderPositionHtml } from '../lib/revenue-position.mjs';
 
 test('MONEY_PAGE_TIERS maps 1–12; leftover category revenue is unmapped', () => {
   const mapped = MONEY_PAGE_TIERS.flatMap((t) => t.categories || []).sort((a, b) => a - b);
@@ -71,4 +71,30 @@ test('Where we are now and the month chart include all 12 Booking Sheet categori
   const sandbox = { window: {} };
   vm.runInNewContext(fs.readFileSync(new URL('../lib/monthly-chart.js', import.meta.url), 'utf8'), sandbox);
   assert.equal(sandbox.window.MonthlyChart.categoryIds.join(','), '1,2,3,4,5,6,7,8,9,10,11,12');
+});
+
+test('Where we are now defaults to Revenue, not GP', () => {
+  const html = renderPositionHtml({
+    asOf: '2026-12-13',
+    config: { now: { year: 2026, month: 12 } },
+    currentMonthPulse: { days_elapsed: 13, days_in_month: 31, days_remaining: 18 },
+    categoryBreakdown: [
+      { year: 2026, month: 12, category_order: 1, revenue: 150, gpAmount: 135 },
+      { year: 2026, month: 12, category_order: 2, revenue: 697, gpAmount: 523 },
+      { year: 2026, month: 12, category_order: 3, revenue: 100, gpAmount: 35 },
+      { year: 2026, month: 12, category_order: 8, revenue: 75, gpAmount: 45 },
+      { year: 2026, month: 12, category_order: 12, revenue: 79, gpAmount: 78 }
+    ],
+    businessTargets: {
+      position: {
+        day_fraction: 13 / 31,
+        rev: { month: { survival: 5191, stretch1: 6000, stretch2: 7000 }, ytd: { survival: 54598, stretch1: 1, stretch2: 1 }, year: { survival: 57612, stretch1: 1, stretch2: 1 } },
+        gp: { month: { survival: 4001, stretch1: 1, stretch2: 1 }, ytd: { survival: 1, stretch1: 1, stretch2: 1 }, year: { survival: 1, stretch1: 1, stretch2: 1 } },
+        bills_line: { rev: 4801, gp: 3700 }
+      }
+    }
+  });
+  assert.match(html, /data-pos-basis="rev" aria-pressed="true"/);
+  assert.match(html, /data-pos-basis="gp" aria-pressed="false"/);
+  assert.match(html, /Booked <b>£1,101 revenue<\/b>/);
 });
