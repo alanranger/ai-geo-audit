@@ -9311,9 +9311,8 @@
         <section class="rf-section">
           <h3>Money-page tiers: this month &amp; YTD</h3>
           <div class="rf-sub">One card per money-page tier, against its share of the Targets panel survival target (Strategy &amp; Actions). The month-by-month chart, the Survival Cockpit and "Where we are now" are on the Revenue tab.</div>
-          <!-- Per-tier mini sparklines (7 tiles: 6 commercial tiers + an
-               "Unidentified" safety-net bucket so we can spot new product
-               types that don't match any classifier rule yet). -->
+          <!-- Per-tier mini sparklines (7 visible tiles: 6 commercial + Gift /
+               Pick n Mix net; Unidentified / Unmapped stay hidden unless needed). -->
           <div class="rf-tier-spark-grid" id="rf-tier-spark-grid">
             <div class="rf-tier-spark-card" data-tier-id="workshops_residential"><div class="rf-tier-spark-empty">Loading…</div></div>
             <div class="rf-tier-spark-card" data-tier-id="workshops_nonres"><div class="rf-tier-spark-empty">Loading…</div></div>
@@ -9321,7 +9320,9 @@
             <div class="rf-tier-spark-card" data-tier-id="services"><div class="rf-tier-spark-empty">Loading…</div></div>
             <div class="rf-tier-spark-card" data-tier-id="hire"><div class="rf-tier-spark-empty">Loading…</div></div>
             <div class="rf-tier-spark-card" data-tier-id="academy"><div class="rf-tier-spark-empty">Loading…</div></div>
+            <div class="rf-tier-spark-card" data-tier-id="gift_pnm"><div class="rf-tier-spark-empty">Loading…</div></div>
             <div class="rf-tier-spark-card rf-tier-spark-card-warn" data-tier-id="unidentified" hidden style="display:none" title="Transactions the classifier couldn't tier."><div class="rf-tier-spark-empty">Loading…</div></div>
+            <div class="rf-tier-spark-card rf-tier-spark-card-warn" data-tier-id="unmapped" hidden style="display:none" title="Booking-sheet categories with no money-page tier."><div class="rf-tier-spark-empty">Loading…</div></div>
           </div>
           <p class="rf-sub" id="rf-tier-unmapped-warn" hidden></p>
 
@@ -106084,7 +106085,7 @@ Confidence: ${c}`;
       cards.forEach(card => {
         const id = card.getAttribute('data-tier-id');
         const series = byId.get(id);
-        if (id === 'unidentified') return;
+        if (id === 'unidentified' || id === 'unmapped') return;
         if (!series) {
           card.innerHTML = '<div class="rf-tier-spark-empty">No data</div>';
           return;
@@ -106100,7 +106101,7 @@ Confidence: ${c}`;
     // glance. Each row is clickable - clicking jumps the viewport to
     // the matching sparkline card so the user can drill into the trend.
     const RF_COCKPIT_TIER_ORDER = [
-      'academy', 'courses', 'workshops_nonres', 'workshops_residential', 'services', 'hire'
+      'academy', 'courses', 'workshops_nonres', 'workshops_residential', 'services', 'hire', 'gift_pnm', 'unmapped'
     ];
     function rfCockpitProjectedMonthEnd(cm) {
       // Month-end projection from the pro-rated target. cm.target_gbp is
@@ -106142,6 +106143,15 @@ Confidence: ${c}`;
       const n = Number(v);
       if (n >= 10000) return '£' + Math.round(n / 1000) + 'k';
       return '£' + rfFmtNum(Math.round(n));
+    }
+    function rfCockpitFmtGbpWhole(v) {
+      if (!Number.isFinite(Number(v))) return '\u2014';
+      const n = Math.round(Number(v));
+      const mag = '£' + rfFmtNum(Math.abs(n));
+      return n < 0 ? '\u2212' + mag : mag;
+    }
+    function rfCockpitHasFigures(s) {
+      return (Number(s?.current_month?.revenue_gbp) || 0) !== 0 || (Number(s?.ytd?.revenue_gbp) || 0) !== 0;
     }
     function rfCockpitFmtPct(v) {
       if (!Number.isFinite(Number(v))) return '\u2014';
@@ -106185,8 +106195,8 @@ Confidence: ${c}`;
         <td class="num">${rfCockpitFmtGbp(target)}</td>
         <td class="rag-col"><span class="rf-survival-rag is-${rag}" title="Projected/target ratio: ${target ? ((projected / target) * 100).toFixed(0) + '%' : 'n/a'}"></span></td>
         <td class="trend-col"><span class="rf-survival-trend is-${trend}" title="${trendTitle}">${trendIcon}</span></td>
-        <td class="num">${rfCockpitFmtGbp(ytdRev)}</td>
-        <td class="num">${rfCockpitFmtGbp(ytdTgt)}</td>
+        <td class="num">${rfCockpitFmtGbpWhole(ytdRev)}</td>
+        <td class="num">${rfCockpitFmtGbpWhole(ytdTgt)}</td>
         <td class="num"><span class="rf-survival-vs ${rfCockpitVsClass(ytdVar)}">${rfCockpitFmtPct(ytdVar)}</span></td>
         <td class="num">${gpCell}</td>
       </tr>`;
@@ -106201,15 +106211,13 @@ Confidence: ${c}`;
         host.style.display = 'none';
         return;
       }
-      // Restrict to commercial tiers + preserve a stable order so the
-      // user always sees them in the same sequence. "Unidentified" is
-      // skipped here - it's a safety net for the cards, not part of the
-      // survival picture.
+      // Commercial tiers + Gift/PnM net, stable order. Unmapped only when
+      // leftover booking-sheet categories have revenue. Unidentified stays off this table.
       const byId = new Map();
       for (const s of tierHistory) byId.set(s.tier_id, s);
       const rows = RF_COCKPIT_TIER_ORDER
         .map(id => byId.get(id))
-        .filter(Boolean);
+        .filter(s => s && (s.tier_id !== 'unmapped' || rfCockpitHasFigures(s)));
       if (!rows.length) {
         host.style.display = 'none';
         return;
@@ -106239,15 +106247,15 @@ Confidence: ${c}`;
       if (tfoot) {
         tfoot.innerHTML = `<tr>
           <td>Total (commercial tiers)</td>
-          <td class="num">${rfCockpitFmtGbp(mtdT)}</td>
-          <td class="num">${rfCockpitFmtGbp(projT)}</td>
-          <td class="num">${rfCockpitFmtGbp(tgtT)}</td>
+          <td class="num">${rfCockpitFmtGbpWhole(mtdT)}</td>
+          <td class="num">${rfCockpitFmtGbpWhole(projT)}</td>
+          <td class="num">${rfCockpitFmtGbpWhole(tgtT)}</td>
           <td class="rag-col"><span class="rf-survival-rag is-${rfCockpitRagFromProjected(projT, tgtT)}"></span></td>
           <td class="trend-col"></td>
-          <td class="num">${rfCockpitFmtGbp(ytdT)}</td>
-          <td class="num">${rfCockpitFmtGbp(ytdTgtT)}</td>
+          <td class="num">${rfCockpitFmtGbpWhole(ytdT)}</td>
+          <td class="num">${rfCockpitFmtGbpWhole(ytdTgtT)}</td>
           <td class="num"><span class="rf-survival-vs ${rfCockpitVsClass(ytdVarT)}">${rfCockpitFmtPct(ytdVarT)}</span></td>
-          <td class="num">${rfCockpitFmtGbp(gpYtdT)}</td>
+          <td class="num">${rfCockpitFmtGbpWhole(gpYtdT)}</td>
         </tr>`;
       }
       if (foot) {

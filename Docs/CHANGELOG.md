@@ -2,6 +2,14 @@
 
 All notable changes to the AI GEO Audit Dashboard project will be documented in this file.
 
+## [2026-12-13] - Survival Cockpit includes Gift Vouchers & Pick n Mix net (Q1225)
+
+**Problem:** Survival Cockpit summed only 6 commercial tiers, so Booking Sheet categories 4, 5, 8 and 9 were dropped. Dec 2026 Total MTD showed £629 vs sheet £704.12; Total YTD showed £45k vs sheet £44,519.63.
+
+**Change:** New money-page tier `gift_pnm` = categories 4+5+8+9 with stored signs. Leftover categories render as **Unmapped**, never dropped. Same mapping on Pipeline & Funnel money-pages rows. YTD, YTD target and Total cells are whole pounds. Profit Pyramid / year forecast still exclude the adjustment tier. Marketing service-mix Overview still uses the six commercial cockpit targets (gift / PnM stay on their own rows).
+
+**Tests:** `test/revenue-cockpit-gift-pnm.test.js`; Playwright `scripts/playwright-verify-q1225-cockpit-gift-pnm.mjs`.
+
 ## [2026-12-11] - Re-audit page runs every check live for that URL (Q1351)
 
 **Problem:** Traditional SEO **Re-audit page** kept stored broken-link and schema/QA results. Example: Issue 8 blog still failed Broken links from an 11:48 job after the 404 was removed, and Core schema / Schema QA stayed on “not in cached audit” / “no saved check”. Recheck also wrote into a running full ①.

@@ -49,7 +49,7 @@ const DEFAULT_PROPERTY = 'https://www.alanranger.com';
 //   /photography-courses-coventry-online
 // resolves to "courses", not "workshops".
 // ----------------------------------------------------------------------
-const MONEY_PAGE_TIERS = [
+export const MONEY_PAGE_TIERS = [
   {
     id: 'courses',
     label: 'Courses',
@@ -85,7 +85,7 @@ const MONEY_PAGE_TIERS = [
     hubUrl: '/photography-tuition-services',
     prefixes: ['/photography-tuition-services', '/photography-services', '/1-2-1-photography-tuition', '/1-2-1-private-photography-tuition', '/photography-lessons-online-1-2-1', '/private-photography-lessons', '/mentoring', '/rps-mentoring', '/gift-vouchers', '/pick-n-mix'],
     keywords: ['private photography lessons', 'private photography lessons online', 'photography gift vouchers'],
-    // Mentoring + 1-2-1; Pick n Mix and Gift Voucher in/out lines are adjustments, not GP.
+    // Mentoring + 1-2-1. Gift Voucher / Pick n Mix in-out lines are the gift_pnm tier.
     categories: [6, 7]
   },
   {
@@ -106,12 +106,31 @@ const MONEY_PAGE_TIERS = [
     categories: [12]
   },
   {
+    // Booking Sheet 4+5+8+9 (Inc/Out, stored signs). Empty prefixes so gift /
+    // Pick n Mix pages stay on the services hub for search columns.
+    id: 'gift_pnm',
+    label: 'Gift Vouchers & Pick n Mix (net)',
+    hubUrl: '/photography-gift-vouchers',
+    prefixes: [],
+    keywords: [],
+    categories: [4, 5, 8, 9]
+  },
+  {
     // Safety-net bucket. Anything the classifier can't confidently tier
     // lands here. No categories, so target 0: any value > 0 shows as an over-target red
     // signal on the dashboard - prompts a review and a name-token update
     // in api/aigeo/commercial-tier.js.
     id: 'unidentified',
     label: 'Unidentified (needs review)',
+    hubUrl: '',
+    prefixes: [],
+    keywords: [],
+    categories: []
+  },
+  {
+    // Booking-sheet category orders that no MONEY_PAGE_TIERS row claims.
+    id: 'unmapped',
+    label: 'Unmapped',
     hubUrl: '',
     prefixes: [],
     keywords: [],
@@ -673,18 +692,22 @@ function mergeRowsByMonth(rows) {
 // services — that hid B2B Commissions/Prints and D2C Mentoring/1-2-1 etc.
 // Now aggregate all 12 categories via classifyCategory() in booking-sheet-parser.
 /**
- * Tier revenue = the sum of each money-page tier's Booking Sheet categories (MONEY_PAGE_TIERS.categories), the same
- * categories the Revenue tab and the Targets panel use. Voucher / Pick n Mix in-out lines (4, 5, 8, 9) stay out.
+ * Tier revenue = the sum of each money-page tier's Booking Sheet categories (MONEY_PAGE_TIERS.categories).
+ * Gift Vouchers + Pick n Mix Inc/Out (4, 5, 8, 9) land on gift_pnm. Any leftover category is unmapped, never dropped.
  */
-function synthesiseLegacyTierRevenueFromRow(row) {
-  const out = {};
+export function synthesiseLegacyTierRevenueFromRow(row) {
+  const out = { unmapped: 0 };
   for (const t of MONEY_PAGE_TIERS) {
     if (!t.categories?.length) continue;
     out[t.id] = 0;
   }
   for (const [label, amount] of Object.entries(row.category_revenue || {})) {
-    const tier = MONEY_PAGE_TIERS.find((t) => t.categories?.includes(parseInt(label, 10)));
-    if (tier) out[tier.id] += Number(amount) || 0;
+    const n = parseInt(label, 10);
+    if (!Number.isFinite(n)) continue;
+    const tier = MONEY_PAGE_TIERS.find((t) => t.categories?.includes(n));
+    const v = Number(amount) || 0;
+    if (tier) out[tier.id] += v;
+    else out.unmapped += v;
   }
   return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, Math.round(v * 100) / 100]));
 }
@@ -927,9 +950,13 @@ function buildTierHistory(history) {
 // revenue but bottom GP, while Academy and Hire (Prints + Commissions)
 // punch above their revenue weight. We also expose the share-of-profit
 // vs share-of-revenue gap so the UI can highlight the imbalance.
+function skipForecastTier(id) {
+  return id === 'unidentified' || id === 'unmapped' || id === 'gift_pnm';
+}
+
 function buildProfitPyramid(tierHistory) {
   const rows = (tierHistory || [])
-    .filter(s => s.tier_id !== 'unidentified' && s.gross_profit_pct != null)
+    .filter(s => !skipForecastTier(s.tier_id) && s.gross_profit_pct != null)
     .map(s => {
       const annualGp = s.ytd?.run_rate_annual_gp_gbp || 0;
       const annualRev = s.ytd?.run_rate_annual_revenue_gbp || 0;
@@ -983,7 +1010,7 @@ function yearForecast(tierHistory, now) {
   const cur = `${year}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
   const byMonth = new Map();
   for (const s of tierHistory || []) {
-    if (s.tier_id === 'unidentified') continue;
+    if (skipForecastTier(s.tier_id)) continue;
     for (const p of s.points || []) {
       const m = byMonth.get(p.month) || { gp: 0, revenue: 0 };
       m.gp += Number(p.gp) || 0;

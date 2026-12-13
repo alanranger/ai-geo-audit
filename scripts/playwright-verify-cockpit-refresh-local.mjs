@@ -24,7 +24,7 @@ const SECTIONS = {
   'Funding & fees': '#rt-funding-section .rt-table-scroll', 'Product breakdown': '#rt-product-breakdown .rt-table-scroll', 'Page breakdown': '#rt-page-breakdown .rt-table-scroll',
   'Revenue snapshot': '#rf-rev-latest', 'Revenue by source': '#rf-source-mix-table', '§9 status': '#rt-diag-status', 'Survival Cockpit': '#rf-survival-table'
 };
-const COCKPIT_TIERS = ['academy', 'courses', 'workshops_nonres', 'workshops_residential', 'services', 'hire'];
+const COCKPIT_TIERS = ['academy', 'courses', 'workshops_nonres', 'workshops_residential', 'services', 'hire', 'gift_pnm', 'unmapped'];
 const sb = createClient(ENV.SUPABASE_URL, ENV.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
 const results = [];
 const check = (name, ok, note = '') => results.push({ name, ok: !!ok, note });
