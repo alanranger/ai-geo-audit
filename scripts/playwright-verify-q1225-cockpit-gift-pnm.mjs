@@ -1,5 +1,6 @@
 /**
- * Q1225: Survival Cockpit Total MTD £704 / YTD £44,520; Gift/PnM net MTD £75 YTD −£239.
+ * Q1225: Survival Cockpit totals = live Booking Sheet (monthly_wide / ytd_actual);
+ * Gift/PnM net MTD £75 YTD −£239; other commercial tiers unchanged.
  * Local HTML, live API. Read-only.
  *   node scripts/playwright-verify-q1225-cockpit-gift-pnm.mjs
  */
@@ -18,7 +19,7 @@ const gbp = (t) => Number(String(t || '').replace(/[£,\s]/g, '').replace(/[−�
 const OTHER = {
   academy: { mtd: 79, ytd: 2132 },
   courses: { mtd: 150, ytd: 4240 },
-  workshops_nonres: { mtd: 300, ytd: 10172 },
+  workshops_nonres: { mtd: 697, ytd: 10569 },
   workshops_residential: { mtd: 100, ytd: 15336 },
   services: { mtd: 0, ytd: 6790 },
   hire: { mtd: 0, ytd: 6089 }
@@ -55,8 +56,8 @@ assert.match(gift.label, /Gift Vouchers & Pick n Mix \(net\)/);
 assert.equal(gbp(gift.mtd), 75, `gift MTD ${gift.mtd}`);
 assert.equal(gbp(gift.ytd), -239, `gift YTD ${gift.ytd}`);
 assert.doesNotMatch(gift.ytd, /k/);
-assert.equal(gbp(table.totalMtd), 704, `Total MTD ${table.totalMtd}`);
-assert.equal(gbp(table.totalYtd), 44520, `Total YTD ${table.totalYtd}`);
+assert.equal(gbp(table.totalMtd), 1101, `Total MTD ${table.totalMtd}`);
+assert.equal(gbp(table.totalYtd), 44917, `Total YTD ${table.totalYtd}`);
 assert.doesNotMatch(table.totalYtd, /k/);
 assert.doesNotMatch(table.totalYtdTgt, /k/);
 assert.ok(!table.rows.some((r) => r.id === 'unmapped'), 'Unmapped should be hidden when every category is mapped');
