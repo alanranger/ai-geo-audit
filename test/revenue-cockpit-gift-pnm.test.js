@@ -5,7 +5,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MONEY_PAGE_TIERS, synthesiseLegacyTierRevenueFromRow } from '../api/aigeo/revenue-funnel-summary.js';
+import fs from 'node:fs';
+import vm from 'node:vm';
 import { FUNNEL_TIERS, unmappedBookingCats, renderMoneyByTierHtml } from '../lib/money-pages-by-tier.mjs';
+import { monthlyTotals, SHEET_CATEGORY_ORDERS } from '../lib/revenue-position.mjs';
 
 test('MONEY_PAGE_TIERS maps 1–12; leftover category revenue is unmapped', () => {
   const mapped = MONEY_PAGE_TIERS.flatMap((t) => t.categories || []).sort((a, b) => a - b);
@@ -53,4 +56,19 @@ test('FUNNEL_TIERS is exhaustive; leftover category is Unmapped in the money-pag
   });
   assert.match(html, /Unmapped/);
   assert.match(html, /Gift Vouchers &amp; Pick n Mix \(net\)/);
+});
+
+test('Where we are now and the month chart include all 12 Booking Sheet categories', () => {
+  assert.deepEqual(SHEET_CATEGORY_ORDERS, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  const dec = monthlyTotals([
+    { year: 2026, month: 12, category_order: 1, revenue: 150, gpAmount: 135 },
+    { year: 2026, month: 12, category_order: 2, revenue: 697, gpAmount: 523 },
+    { year: 2026, month: 12, category_order: 3, revenue: 100, gpAmount: 35 },
+    { year: 2026, month: 12, category_order: 8, revenue: 75, gpAmount: 45 },
+    { year: 2026, month: 12, category_order: 12, revenue: 79, gpAmount: 78 }
+  ]).get('2026-12');
+  assert.equal(dec.rev, 1101);
+  const sandbox = { window: {} };
+  vm.runInNewContext(fs.readFileSync(new URL('../lib/monthly-chart.js', import.meta.url), 'utf8'), sandbox);
+  assert.equal(sandbox.window.MonthlyChart.categoryIds.join(','), '1,2,3,4,5,6,7,8,9,10,11,12');
 });

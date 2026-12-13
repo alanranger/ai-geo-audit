@@ -6,7 +6,7 @@ All notable changes to the AI GEO Audit Dashboard project will be documented in 
 
 **Problem:** Survival Cockpit summed only 6 commercial tiers, so Booking Sheet categories 4, 5, 8 and 9 were dropped. Dec 2026 Total MTD showed £629 vs sheet £704.12; Total YTD showed £45k vs sheet £44,519.63.
 
-**Change:** New money-page tier `gift_pnm` = categories 4+5+8+9 with stored signs. Leftover categories render as **Unmapped**, never dropped. Same mapping on Pipeline & Funnel money-pages rows. YTD, YTD target and Total cells are whole pounds. Profit Pyramid / year forecast still exclude the adjustment tier. Marketing service-mix Overview still uses the six commercial cockpit targets (gift / PnM stay on their own rows).
+**Change:** New money-page tier `gift_pnm` = categories 4+5+8+9 with stored signs. Leftover categories render as **Unmapped**, never dropped. Same mapping on Pipeline & Funnel money-pages rows, the Revenue month chart (all 12 category chips; Total includes Gift / PnM) and Where we are now. YTD, YTD target and Total cells are whole pounds. Profit Pyramid / year forecast still exclude the adjustment tier. Marketing service-mix Overview still uses the six commercial cockpit targets (gift / PnM stay on their own rows). Survival GP mix on the Targets panel is still the eight D2C+B2B categories.
 
 **Tests:** `test/revenue-cockpit-gift-pnm.test.js`; Playwright `scripts/playwright-verify-q1225-cockpit-gift-pnm.mjs`.
 
