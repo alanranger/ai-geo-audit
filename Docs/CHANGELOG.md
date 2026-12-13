@@ -2,6 +2,14 @@
 
 All notable changes to the AI GEO Audit Dashboard project will be documented in this file.
 
+## [2026-12-13] - Where we are now bar markers have hover labels
+
+**Problem:** Survival / stretch / bills ticks are 2px and only used the browser `title` delay; the hashed pace overlay had no label.
+
+**Change:** Immediate CSS hover tips on the solid bar, hashed pace/forecast, survival (red), stretch 1 (amber), stretch 2 (green) and bills line (dashed). Wider hit area on the ticks.
+
+**Tests:** `test/revenue-cockpit-gift-pnm.test.js`. Cache-buster `?v=q1225-20261213d`.
+
 ## [2026-12-13] - Gift / PnM cockpit GP is a pass-through (Q1322)
 
 **Problem:** Gift Vouchers & Pick n Mix (net) showed **£707 @ 0%** GP on YTD revenue **−£239**. Total GP was £31,904 instead of £31,197. Cause: `tierMonthMargin` applied voucher GP rates on months with positive net and used 0% on negative (redemption) months, so GP never netted down. £707 matching Courses Target/mo was coincidence.

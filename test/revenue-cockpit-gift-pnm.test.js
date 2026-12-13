@@ -122,4 +122,8 @@ test('Where we are now defaults to Revenue, not GP', () => {
   assert.match(html, /data-pos-basis="rev" aria-pressed="true"/);
   assert.match(html, /data-pos-basis="gp" aria-pressed="false"/);
   assert.match(html, /Booked <b>£1,101 revenue<\/b>/);
+  assert.match(html, /data-tip="Survival £5,191"/);
+  assert.match(html, /data-tip="Bills line £4,801"/);
+  assert.match(html, /data-tip="Pace £2,62\d revenue/);
+  assert.match(html, /data-tip="Stretch 1 £6,000"/);
 });
