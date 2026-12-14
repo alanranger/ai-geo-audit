@@ -183,20 +183,14 @@ export default async function handler(req, res) {
     });
     if (progress.step_index === 0 && !progress.run_row_started) {
       progress.run_row_started = true;
-      const { count } = await sb
-        .from('ceo_weekly_refresh_runs')
-        .select('id', { count: 'exact', head: true })
-        .eq('week_start', weekStart);
-      if (!Number(count)) {
-        await sb.from('ceo_weekly_refresh_runs').insert({
-          week_start: weekStart,
-          status: 'running',
-          steps: [],
-          finished_at: null,
-          error: null,
-          started_at: startedAt
-        });
-      }
+      await sb.from('ceo_weekly_refresh_runs').insert({
+        week_start: weekStart,
+        status: 'running',
+        steps: [],
+        finished_at: null,
+        error: null,
+        started_at: startedAt
+      });
     }
 
     let ran = 0;
