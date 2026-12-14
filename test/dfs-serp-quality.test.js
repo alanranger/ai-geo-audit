@@ -19,6 +19,8 @@ import {
   EMPTY_SERP_STUB_ERROR,
   GEO_METHOD_BREAK_DATE,
   organicDepthLabel,
+  isDfsRateLimited,
+  shouldKeepExistingRanking,
 } from '../lib/keyword-ranking/dfs-serp-quality.js';
 import { buildCombinedRows } from '../lib/keyword-ranking/refresh-core.js';
 import { applyTrackedEmptySerpStubs, buildTrackedEmptySerpStub } from '../lib/keyword-ranking/empty-serp-stub.js';
@@ -168,7 +170,7 @@ test('buildCombinedRows drops failed ranks and keeps capture diagnostics', () =>
 
 test('empty stub marks capture_status empty and is saveable marker', () => {
   const stub = buildTrackedEmptySerpStub({
-    keyword: 'beginners photography courses coventry',
+    keyword: 'photography workshops coventry',
     best_rank_group: null,
     serp_surface_stack: [],
     location_code: 9215523,
@@ -177,7 +179,7 @@ test('empty stub marks capture_status empty and is saveable marker', () => {
   assert.equal(stub.serp_features.stub, true);
   assert.equal(stub.error, EMPTY_SERP_STUB_ERROR);
   const applied = applyTrackedEmptySerpStubs([{
-    keyword: 'beginners photography courses coventry',
+    keyword: 'photography workshops coventry',
     best_rank_group: null,
     serp_surface_stack: [],
     class_unmapped: false,
@@ -263,4 +265,33 @@ test('Top-of-Page rollup excludes empty/incomplete from mean and keeps coverage'
   assert.equal(rollup.perKeyword.length, 1);
   assert.equal(rollup.perKeyword[0].keyword, 'photography gift card');
   assert.ok(rollup.overall > 0);
+});
+
+test('isDfsRateLimited catches 50301 and Too many requests', () => {
+  assert.equal(isDfsRateLimited({ error_code: 50301, error: 'Too many requests.' }), true);
+  assert.equal(isDfsRateLimited({ error_code: 429 }), true);
+  assert.equal(isDfsRateLimited({ error: 'Too many requests' }), true);
+  assert.equal(isDfsRateLimited({ error_code: 20000 }), false);
+});
+
+test('shouldKeepExistingRanking blocks failed overwrite of same-day complete rank', () => {
+  const ranked = {
+    best_rank_group: 1,
+    serp_surface_stack: [{ type: 'organic' }],
+    serp_features: { capture_status: 'complete_ranked' },
+  };
+  const empty = {
+    best_rank_group: null,
+    serp_surface_stack: [],
+    serp_features: { capture_status: 'empty', stub: true },
+  };
+  const noMatch = {
+    best_rank_group: null,
+    serp_surface_stack: [{ type: 'organic' }, { type: 'local_pack' }],
+    serp_features: { capture_status: 'complete_no_match' },
+  };
+  assert.equal(shouldKeepExistingRanking(ranked, empty), true);
+  assert.equal(shouldKeepExistingRanking(noMatch, empty), true);
+  assert.equal(shouldKeepExistingRanking(empty, ranked), false);
+  assert.equal(shouldKeepExistingRanking(ranked, noMatch), false);
 });

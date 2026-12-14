@@ -30,6 +30,7 @@ import {
 } from '../../lib/keyword-ranking/local-capture-preflight.js';
 import {
   isIncompleteSerpCrawl,
+  isDfsRateLimited,
   SERP_CRAWL_INCOMPLETE_ERROR,
   buildSerpCaptureFeatures,
   CAPTURE_STATUS,
@@ -363,13 +364,20 @@ function isDfsFatalStatus(statusCode) {
   return DFS_FATAL_STATUS_CODES.has(n);
 }
 
+function sleepMs(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
 function buildEmptySerpResult(keyword, depth, errorMessage, errorCode, locationName = null) {
   const classInfo = resolveKeywordClass(keyword);
   const loc = resolveTrackingLocation(keyword);
   const capture = resolveLocalCaptureFields(keyword);
   const isLocal = loc.tier === 'L';
   const errMsg = errorMessage || 'DataForSEO request failed';
-  const emptyStatus = /empty SERP/i.test(errMsg) ? CAPTURE_STATUS.EMPTY : CAPTURE_STATUS.ERROR;
+  const rateLimited = isDfsRateLimited({ error: errMsg, error_code: errorCode });
+  const emptyStatus = rateLimited
+    ? CAPTURE_STATUS.ERROR
+    : (/empty SERP/i.test(errMsg) ? CAPTURE_STATUS.EMPTY : CAPTURE_STATUS.ERROR);
   return {
     keyword,
     location_name: locationName || loc.location_name,
@@ -922,6 +930,11 @@ export default async function handler(req, res) {
       result = await fetchSerpForKeyword(keyword, auth, targetRoot, depth, opts);
       spend.settleAttempt(gate.reserved, result?.dfs_cost);
       if (result?.fatal) break;
+      if (isDfsRateLimited(result) && attempt < maxThin) {
+        console.warn(`[Handler] DFS rate limit for "${keyword}" — backoff ${attempt}`);
+        await sleepMs(2000 * attempt);
+        continue;
+      }
       const incomplete = result?.crawl_incomplete === true
         || !Array.isArray(result?.serp_surface_stack)
         || result.serp_surface_stack.length === 0
@@ -966,6 +979,19 @@ export default async function handler(req, res) {
       }
     }
     result = markIncompleteResult(result);
+    if (result && isDfsRateLimited(result)) {
+      result.error = result.error || 'DFS rate limited (50301)';
+      result.crawl_incomplete = true;
+      result.serp_features = buildSerpCaptureFeatures(result.serp_features, {
+        capture_status: CAPTURE_STATUS.ERROR,
+        crawl_incomplete: true,
+        organic_count: result.organic_count ?? 0,
+        serp_depth: depth,
+        error: result.error,
+        checked_at: new Date().toISOString(),
+        dfs_status_code: 50301,
+      });
+    }
 
     const baselineRaw = baselinesIn[keyword] || baselinesIn[normalizeKeyword(keyword)] || null;
     let confirmation = null;
@@ -1013,7 +1039,7 @@ export default async function handler(req, res) {
 
     // Process keywords in parallel with concurrency limit to speed up processing
     // IMPORTANT: Process ALL keywords, including Brand segment - do not filter
-    const CONCURRENCY_LIMIT = 5; // Process 5 keywords at a time
+    const CONCURRENCY_LIMIT = 3; // Lower concurrency — DFS 50301 spikes at 5 parallel Live Advanced calls
     const perKeyword = [];
     // 2026-04-22: set true once any DFS call returns a fatal billing/auth
     // status so the remaining keywords short-circuit to empty rows instead

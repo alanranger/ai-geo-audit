@@ -13,9 +13,13 @@ import { summarizeSerpCaptureCoverage } from '../lib/keyword-ranking/dfs-serp-qu
 const BASE = process.env.AIGEO_BASE_URL || 'https://ai-geo-audit.vercel.app';
 const PROPERTY = 'https://www.alanranger.com';
 const dateArg = process.argv.find((a) => a.startsWith('--date='));
+const extraArg = process.argv.find((a) => a.startsWith('--keywords='));
 const AUDIT_DATE = dateArg
   ? dateArg.slice('--date='.length)
   : new Date().toISOString().slice(0, 10);
+const EXTRA_KEYWORDS = extraArg
+  ? extraArg.slice('--keywords='.length).split(',').map((s) => s.trim()).filter(Boolean)
+  : [];
 const OUT_DIR = join(dirname(fileURLToPath(import.meta.url)), 'output');
 const OUT = join(OUT_DIR, `gap-fill-${AUDIT_DATE}.json`);
 
@@ -85,7 +89,7 @@ function toKeywordRow(pk, existing = {}) {
 }
 
 const before = await loadRows();
-const gaps = listGapFillKeywords(before, 40);
+const gaps = [...new Set([...listGapFillKeywords(before, 40), ...EXTRA_KEYWORDS])];
 const beforeCov = summarizeSerpCaptureCoverage(before);
 console.log(JSON.stringify({
   auditDate: AUDIT_DATE,

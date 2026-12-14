@@ -46,10 +46,10 @@ test('filterFinalizeKeywordRows drops organic>0 empty-stack slim rows', () => {
     { keyword: 'a', serp_surface_stack: [{ type: 'organic' }], organic_count: 40 },
     { keyword: 'b', serp_surface_stack: [], organic_count: 45 },
     { keyword: 'c', serp_surface_stack: null, organic_count: 0, error: 'empty' },
+    { keyword: 'd', serp_surface_stack: [], organic_count: 0, serp_features: { capture_status: 'empty' } },
   ]);
-  assert.equal(kept.length, 2);
+  assert.equal(kept.length, 1);
   assert.equal(kept[0].keyword, 'a');
-  assert.equal(kept[1].keyword, 'c');
 });
 
 test('rankingFallbackBanner text', () => {

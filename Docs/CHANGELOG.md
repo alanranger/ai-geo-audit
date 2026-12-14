@@ -2,6 +2,14 @@
 
 All notable changes to the AI GEO Audit Dashboard project will be documented in this file.
 
+## [2026-12-14] - Failed SERP lookups must not wipe ranks or inflate CEO dials (Q1748)
+
+**Problem:** Week of 14 Dec hold showed Surface 45→59 (+31%) and Top 45→61 (+36%) while organic top-3 fell 50→37. Overnight ranking_ai scored in-memory `combinedRows` before any 14 Dec `keyword_rankings` existed, and published those dials as complete. Later empty/rate-limited DFS lookups (50301) PATCHed same-day complete ranks to null.
+
+**Change:** Dials from `combinedRows` are `dialSource=combined_rows` (acceptance incomplete). Failed captures skip overwrite of same-day `complete_ranked` / `complete_no_match`. 50301 retries with backoff. Finalize drops empty/error stubs. Brief gate uses complete rows only; a later passing sense-check releases the hold (not Send anyway).
+
+**Tests:** `test/dfs-serp-quality.test.js`, `test/gap-fill-empty.test.js`, `test/ranking-completeness.test.js`, `test/ranking-acceptance-gate.test.js`.
+
 ## [2026-12-14] - Monday CEO refresh: chunked steps, never “no report”
 
 **Problem:** Week of 14 Dec: `audit_scan` hit the Vercel 300 s cap (nested `/api/schema-audit` inside the GSC audit) and the brief was fail-safe “no report”. `schema_qa` took 291 s. Dependants were skipped. Nov 9/16/23 emails sent but no `ceo_weekly_refresh_runs` row because the row was only written at the end.

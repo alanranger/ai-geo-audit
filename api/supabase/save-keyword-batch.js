@@ -13,6 +13,7 @@ import {
   buildSerpCaptureFeatures,
   isFailedSerpCapture,
   resolveSerpCaptureStatus,
+  shouldKeepExistingRanking,
   CAPTURE_STATUS,
 } from '../../lib/keyword-ranking/dfs-serp-quality.js';
 
@@ -133,7 +134,7 @@ export default async function handler(req, res) {
             audit_date: `eq.${row.audit_date}`,
             property_url: `eq.${row.property_url}`,
             keyword: `eq.${row.keyword}`,
-            select: 'best_rank_group,best_rank_absolute,best_url,last_refreshed_at,updated_at,serp_features',
+            select: 'best_rank_group,best_rank_absolute,best_url,last_refreshed_at,updated_at,serp_features,serp_surface_stack',
             limit: '1',
           })}`;
           const priorRes = await fetch(priorUrl, {
@@ -145,6 +146,10 @@ export default async function handler(req, res) {
           if (priorRes.ok) {
             const priorRows = await priorRes.json();
             const prior = Array.isArray(priorRows) ? priorRows[0] : null;
+            if (shouldKeepExistingRanking(prior, row)) {
+              savedCount++;
+              continue;
+            }
             if (prior && isFailedSerpCapture(row)) {
               row.serp_features = attachLastGoodFromPrevious(row.serp_features, prior);
             }

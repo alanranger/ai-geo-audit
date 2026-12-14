@@ -47,3 +47,24 @@ test('mergeSerpRetryRows replaces by keyword', () => {
   assert.equal(merged[0].serp_features.capture_status, 'empty');
   assert.equal(merged[1].best_rank_absolute, 2);
 });
+
+test('mergeSerpRetryRows keeps complete rank when retry is empty', () => {
+  const base = [
+    {
+      keyword: 'lightroom course coventry',
+      best_rank_group: 1,
+      serp_surface_stack: [{ type: 'organic' }],
+      serp_features: { capture_status: 'complete_ranked' },
+    },
+  ];
+  const merged = mergeSerpRetryRows(base, [
+    {
+      keyword: 'lightroom course coventry',
+      best_rank_group: null,
+      serp_surface_stack: [],
+      serp_features: { capture_status: 'empty', stub: true },
+    },
+  ]);
+  assert.equal(merged[0].best_rank_group, 1);
+  assert.equal(merged[0].serp_features.capture_status, 'complete_ranked');
+});
