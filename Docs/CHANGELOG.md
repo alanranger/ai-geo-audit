@@ -8,7 +8,7 @@ All notable changes to the AI GEO Audit Dashboard project will be documented in 
 
 **Change:** `pinterest_video_pin` is a real social placement. Sync Sam reel plan reads `SAM_REEL_PLAN_DIR` or `data/sam-reels/SAM-REEL-MASTER-PLAN.xlsx` and upserts `video|sam-reel|<ID>` plus five deliveries (IG Reel, FB Reel, TikTok, YouTube Short, Pinterest). Re-runs update in place and never invent native IDs. Calendar/list/filter/work queue/detail/results/export treat Pinterest as its own channel; Sam reels is a series filter. Missing metrics stay missing. E01 stays planned until GPT records live evidence.
 
-**Tests:** `test/marketing-sam-reels-pinterest.test.js`; Playwright `scripts/playwright-verify-q2115-sam-reels-pinterest.mjs`.
+**Tests:** `test/marketing-sam-reels-pinterest.test.js`; Playwright `scripts/playwright-verify-q2115-sam-reels-pinterest.mjs` (clicks real Sync + filters; Sync OK pill survives board reload via `view.samSync`).
 
 ## [2026-12-14] - Monday pipeline self-chains; weekly carry + monthly full (Q1825)
 

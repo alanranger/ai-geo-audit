@@ -52,15 +52,19 @@ await openList(page);
 const sync = page.locator('#mk-schedule [data-mks-sam-sync]');
 assert.equal(await sync.count(), 1, 'Sync Sam reel plan button missing');
 await sync.click();
-await page.waitForFunction(() => /OK|FAILED/.test(document.querySelector('#mks-sam-prog')?.textContent || ''), null, { timeout: 180000 });
+await page.waitForFunction(() => /OK|FAILED|failed/i.test(document.querySelector('#mks-sam-prog')?.textContent || ''), null, { timeout: 180000 });
 const prog = await page.locator('#mks-sam-prog').innerText();
-assert.match(prog, /OK/, `sync did not succeed: ${prog}`);
+assert.match(prog, /OK/i, `sync did not succeed: ${prog}`);
+await page.click('#mk-schedule [data-mks-channel="all"]');
+await page.waitForTimeout(2000);
 
 const after = await snap();
 assert.equal(after.assetsOther, before.assetsOther, `other assets changed: ${before.assetsOther} → ${after.assetsOther}`);
 assert.equal(after.plOther, before.plOther, `other placements changed: ${before.plOther} → ${after.plOther}`);
 assert.equal(after.assetsSam, 145, `Sam reel assets: ${after.assetsSam}`);
 assert.equal(after.plSam, 725, `Sam reel placements: ${after.plSam}`);
+await page.waitForFunction(() => !/Loading the week plan|Loading the list/.test(document.querySelector('#mk-schedule')?.textContent || ''), null, { timeout: 180000 });
+await page.waitForSelector('#mk-schedule .mkl-row[data-mkl-item*="sam-reel"], #mk-schedule .mkl-row[data-mkl-item*="pinterest"]', { timeout: 180000 });
 
 const { data: e01 } = await sb.from('marketing_social_placements').select('step_key, placement, stage, platform_state, provider_id, planned_at').eq('property_url', PROP).eq('step_key', 'sam-reel|E01');
 assert.equal(e01.length, 5);
