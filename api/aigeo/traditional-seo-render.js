@@ -77,7 +77,12 @@ async function handleStart(sb, body, res) {
     if (running) {
       return sendJson(res, 200, { ok: true, run_id: running.id, resumed: true, ...tickSummary(running) });
     }
-    const run = await startRun(sb, { source: 'trad_seo', weekStart: londonWeekStartYmd(), urls: [] });
+    const run = await startRun(sb, {
+    source: 'trad_seo',
+    weekStart: londonWeekStartYmd(),
+    urls: [],
+    weeklyCarry: body.weeklyCarry === true
+  });
     return sendJson(res, 200, { ok: true, run_id: run.id, resumed: false, ...tickSummary(run) });
   }
   const urls = Array.isArray(body.urls) ? body.urls.filter((u) => /^https:\/\/(www\.)?alanranger\.com/i.test(u)) : [];

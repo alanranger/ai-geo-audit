@@ -2,6 +2,16 @@
 
 All notable changes to the AI GEO Audit Dashboard project will be documented in this file.
 
+## [2026-12-14] - Monday pipeline self-chains; weekly carry + monthly full (Q1825)
+
+**Problem:** 14 Dec Full Refresh took 8.5 h. `trad_seo_render` 3 h 04 m (458 pages, 2.6/min, 27 gaps >90 s), `trad_seo_broken_links` 65 min, `gsc_url_inspection` 94 min (20 URLs then a 2 min idle). Cron `*/2` returned `continue` after each ~120 s tick, so work was throttled to the cadence. Q0920’s 120 s budget was never the bottleneck.
+
+**Change:** After every unfinished tick the cron immediately invokes itself (lock so */2 cannot overlap). Weekly Mondays carry forward blog/other pages checked in the last 7 days; money/landing always re-render; first week of the month is a live full sweep. GSC weekly inspects money/landing, failures, and rows older than 28 days; monthly full. Broken-link probes run 4 at a time. Dashboard Full modal shows pages done/total and ETA (no “stalled” at 2 min). Q0920 STALE/retry and Q1748 ranking/dial fixes unchanged.
+
+**Coverage trade (stated):** blogs/other are live-rendered at least monthly, plus any failed or >7-day-old page. Dashboard Full button still live-renders all 06 URLs.
+
+**Tests:** `test/monday-coverage.test.js`, `test/ceo-monday-trad-seo-steps.test.js`.
+
 ## [2026-12-14] - Failed SERP lookups must not wipe ranks or inflate CEO dials (Q1748)
 
 **Problem:** Week of 14 Dec hold showed Surface 45→59 (+31%) and Top 45→61 (+36%) while organic top-3 fell 50→37. Overnight ranking_ai scored in-memory `combinedRows` before any 14 Dec `keyword_rankings` existed, and published those dials as complete. Later empty/rate-limited DFS lookups (50301) PATCHed same-day complete ranks to null.

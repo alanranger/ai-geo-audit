@@ -1,5 +1,5 @@
 /** Hobby/Pro often cap here; keep batches small so one request finishes inside the limit (avoid 504). */
-export const config = { runtime: 'nodejs', maxDuration: 60 };
+export const config = { runtime: 'nodejs', maxDuration: 120 };
 
 import { createClient } from '@supabase/supabase-js';
 import { normalizePropertyKey, signalMapKey } from './lib/gscInspectKeys.js';

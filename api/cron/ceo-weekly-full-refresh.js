@@ -37,6 +37,8 @@ import {
   staleBannerText,
   staleStepKeys
 } from '../../lib/ceo-weekly/monday-resilience.js';
+import { shouldEnqueueChain, tickLockBusy } from '../../lib/ceo-weekly/monday-coverage.js';
+import { enqueueMondayChain } from '../../lib/ceo-weekly/monday-chain.js';
 
 const FLAG_KEY = 'ceo_monday_full_refresh';
 
@@ -138,6 +140,7 @@ export default async function handler(req, res) {
   const allSteps = buildDashboardFullSteps(propertyUrl);
   const forceRestart = String(req.query?.restart || '').toLowerCase() === 'true';
   const cancelQuery = String(req.query?.cancel || '').toLowerCase() === 'true';
+  const forceFullSweep = String(req.query?.fullSweep || '').toLowerCase() === 'true';
 
   try {
     const state = await loadState(sb);
@@ -145,6 +148,12 @@ export default async function handler(req, res) {
       ? emptyProgress(weekStart)
       : (readProgress(state, weekStart) || emptyProgress(weekStart));
     if (!Array.isArray(progress.failed_keys)) progress.failed_keys = [];
+    if (forceFullSweep) progress.force_full_sweep = true;
+
+    if (!forceRestart && tickLockBusy(progress)) {
+      return sendJson(res, 200, { ok: true, status: 'already_running', weekStart, progress });
+    }
+    progress.tick_lock = new Date().toISOString();
 
     if (progress.email_held && !progress.email_sent && !forceRestart) {
       const hold = await activeHold(sb, weekStart);
@@ -294,7 +303,9 @@ export default async function handler(req, res) {
       const stepDone = result.done !== false;
       if (stepDone && !result.ok && shouldRetryStep(progress, step.key, result)) {
         markRetry(progress, step.key);
+        progress.tick_lock = null;
         await saveState(sb, { state: 'running', last_details: progress, last_error: null });
+        await enqueueMondayChain({ base, headers });
         return sendJson(res, 200, {
           ok: true,
           status: 'retry',
@@ -344,7 +355,9 @@ export default async function handler(req, res) {
         ran += 1;
       } else {
         progress.multi_ticks = (progress.multi_ticks || 0) + 1;
+        progress.tick_lock = null;
         await saveState(sb, { state: 'running', last_details: progress, last_error: null });
+        if (shouldEnqueueChain(result)) await enqueueMondayChain({ base, headers });
         return sendJson(res, 200, {
           ok: true,
           status: 'continue',
@@ -360,6 +373,7 @@ export default async function handler(req, res) {
     }
 
     const done = progress.step_index >= allSteps.length;
+    progress.tick_lock = null;
     if (done) {
       const outcome = finalOutcome(progress);
       await saveState(sb, {
@@ -390,6 +404,10 @@ export default async function handler(req, res) {
       }
     }
 
+    if (!done) {
+      await saveState(sb, { state: 'running', last_details: progress, last_error: null });
+      await enqueueMondayChain({ base, headers });
+    }
     return sendJson(res, 200, {
       ok: true,
       status: done ? finalOutcome(progress).state : 'continue',

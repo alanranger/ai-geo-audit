@@ -55,6 +55,7 @@ test('dispatch: the extractability step calls content-extractability then the sc
   await runFullStep(steps[keys.indexOf('trad_seo_render')], { base: 'https://x', headers: {}, progress: {} });
   assert.match(calls2[0].url, /\/api\/aigeo\/traditional-seo-render$/);
   assert.equal(calls2[0].body.action, 'start');
+  assert.equal(calls2[0].body.weeklyCarry, true);
 });
 
 test('guard: every step kind has a runner, and every runner is used by a step (or is named retired)', () => {

@@ -23,6 +23,10 @@ export default async function handler(req, res) {
   if (!['GET', 'POST'].includes(req.method)) return sendJson(res, 405, { error: 'method_not_allowed' });
   if (!authoriseCron(req)) return sendJson(res, 401, { error: 'unauthorized' });
   const sb = createClient(need('SUPABASE_URL'), need('SUPABASE_SERVICE_ROLE_KEY'));
+  const { data: monday } = await sb.from('system_maintenance_state').select('state').eq('key', 'ceo_monday_full_refresh').maybeSingle();
+  if (monday?.state === 'running') {
+    return sendJson(res, 200, { ok: true, idle: true, reason: 'monday_owns_run' });
+  }
   const latest = await latestRunningTradSeoRun(sb) || await latestTradSeoRun(sb);
   if (!latest || !isFullTradSeoSource(latest.source)) return sendJson(res, 200, { ok: true, idle: true });
   if (latest.status === 'running') {

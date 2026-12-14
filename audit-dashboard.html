@@ -91134,12 +91134,12 @@ Confidence: ${c}`;
           { key: 'money_pages', label: 'Reload Money Pages view', tiers: ['quick','standard','full'], dependsOn: ['audit_scan'], runner: runGlobalStepMoneyPages },
           { key: 'trad_seo_rescore', label: 'Traditional SEO rescore (cached extractability)', tiers: ['standard'], dependsOn: ['audit_scan'], runner: runGlobalStepTradSeoRescore },
           { key: 'content_extractability_sync', label: 'Content extractability + schema QA sync (all tiers)', tiers: ['full'], dependsOn: ['audit_scan', 'schema_qa'], runner: runGlobalStepContentExtractability },
-          { key: 'trad_seo_render', label: 'Traditional SEO rendered audit ① (all 06 URLs)', tiers: ['full'], dependsOn: ['audit_scan', 'schema_qa'], runner: runGlobalStepTradSeoFull },
+          { key: 'trad_seo_render', label: 'Traditional SEO rendered audit ① (weekly carry + monthly full)', tiers: ['full'], dependsOn: ['audit_scan', 'schema_qa'], runner: runGlobalStepTradSeoFull },
           { key: 'trad_seo_broken_links', label: 'Traditional SEO broken-links job', tiers: ['full'], dependsOn: ['trad_seo_render'], runner: runGlobalStepTradSeoBroken },
           { key: 'citation_consistency', label: 'Citation consistency refresh', tiers: ['full'], dependsOn: [], runner: runGlobalStepCitationConsistency },
           { key: 'mentions_baseline', label: 'Mentions baseline refresh', tiers: ['full'], dependsOn: [], runner: runGlobalStepMentionsBaseline },
           { key: 'ke_topup', label: 'Keywords Everywhere top-up (stale rows only)', tiers: ['standard','full'], dependsOn: [], runner: runGlobalStepKeTopup },
-          { key: 'gsc_url_inspection', label: 'GSC URL Inspection refresh', tiers: ['full'], dependsOn: ['audit_scan'], runner: runGlobalStepGscUrlInspection },
+          { key: 'gsc_url_inspection', label: 'GSC URL Inspection refresh (weekly priority + monthly full)', tiers: ['full'], dependsOn: ['audit_scan'], runner: runGlobalStepGscUrlInspection },
           { key: 'domain_strength', label: 'Domain Strength snapshot (all batches)', tiers: ['full'], dependsOn: [], runner: runGlobalStepDomainStrength },
           { key: 'acquisition_channels', label: 'Acquisition channels (AI mentions + YouTube + GA4)', tiers: ['standard','full'], dependsOn: [], runner: runGlobalStepAcquisitionChannels },
           { key: 'update_tasks', label: 'Update all tasks with latest data', tiers: ['quick','standard','full'], dependsOn: ['audit_scan'], runner: runGlobalStepUpdateTasks },
@@ -91473,6 +91473,7 @@ Confidence: ${c}`;
         let tick = await window.tradSeoRenderStart();
         while (!tick.done && !tick.idle) {
           const s = tick.summary || tick;
+          window._dashboardRunProgress = { done: Number(s.pages_checked) || 0, total: Number(s.pages_planned) || 0 };
           debugLog(`[Global Run] [Traditional SEO render] ${s.pages_checked || 0}/${s.pages_planned || '?'}`, 'info');
           tick = await window.tradSeoRenderTick(tick.run_id);
         }
@@ -91489,6 +91490,9 @@ Confidence: ${c}`;
         let tick = { done: false };
         while (!tick.done) {
           tick = await window.tradSeoBrokenTick();
+          const total = Number(tick.total) || 0;
+          const remaining = Number(tick.remaining) || 0;
+          window._dashboardRunProgress = { done: Math.max(0, total - remaining), total };
           debugLog(`[Global Run] [Traditional SEO broken links] remaining ${tick.remaining ?? 0}`, 'info');
         }
         if (typeof window.runTraditionalSeoEvaluation === 'function') {
@@ -91853,15 +91857,26 @@ Confidence: ${c}`;
           dashboardRunModalRenderSteps(steps);
           dashboardRunModalSetProgress(Math.round((i / stepDefs.length) * 100));
           dashboardRunModalSetStep(stepDef.label, 'Working…');
+          window._dashboardRunProgress = null;
 
           const stepTimeEl = document.getElementById('dashboardRunStepTime');
           const stepTimeInterval = setInterval(() => {
             const elapsed = Date.now() - stepStartTime;
             if (stepTimeEl) stepTimeEl.textContent = formatGlobalRunElapsed(elapsed);
-            const pct = Math.round((i / stepDefs.length) * 100);
-            const beat = elapsed > 120000 ? 'stalled' : 'alive';
-            const left = stepDefs.length - i;
-            dashboardRunModalSetStep(stepDef.label, `${pct}% · ${beat} · this step ${formatGlobalRunElapsed(elapsed)} · ${left} left`);
+            const p = window._dashboardRunProgress;
+            const frac = p && p.total ? p.done / p.total : 0;
+            const pct = Math.round(((i + frac) / stepDefs.length) * 100);
+            dashboardRunModalSetProgress(pct);
+            let extra = `${stepDefs.length - i} left`;
+            if (p && p.total) {
+              extra = `${p.done}/${p.total}`;
+              if (p.done > 0 && elapsed > 3000) {
+                const etaSec = ((p.total - p.done) * (elapsed / 1000)) / p.done;
+                extra += ` · ETA ${formatGlobalRunElapsed(etaSec * 1000)}`;
+              }
+            }
+            const beat = elapsed > 240000 && !(p && p.done > 0) ? 'stalled' : 'alive';
+            dashboardRunModalSetStep(stepDef.label, `${pct}% · ${beat} · this step ${formatGlobalRunElapsed(elapsed)} · ${extra}`);
           }, 1000);
 
           await executeGlobalRunStep(stepDef, steps[i], failedKeys, stepStartTime, steps);

@@ -28,6 +28,7 @@ test('Monday ① step: first call starts the full run, later calls tick that run
   const first = await runTradSeoRenderTick('https://x', {}, {});
   assert.equal(calls[0].body.action, 'start');
   assert.equal(calls[0].body.source, 'trad_seo', 'a full ① source, so a running full ① is joined, never doubled');
+  assert.equal(calls[0].body.weeklyCarry, true, 'mid-month Monday carries fresh blogs');
   assert.equal(first.done, false, 'starting is not finishing');
   assert.deepEqual(first.trad_seo_render, { runId: 'run-new' });
   const mid = await runTradSeoRenderTick('https://x', {}, { trad_seo_render: first.trad_seo_render });
