@@ -261,6 +261,17 @@ async function undoFlips(page, job, listId, ids) {
   return { ...r, all_subscribers: allSubs };
 }
 
+/** "Sync Sam reel plan": read the live Drive xlsx on this PC (Vercel cannot). */
+async function samReelSyncJob() {
+  const { job } = await api('GET', null, '?action=sam-reel-sync-next');
+  if (!job) return;
+  const code = await new Promise((resolve) => {
+    const child = spawn(process.execPath, ['--env-file=.env.local', 'scripts/marketing/sam-reel-sync-job.mjs', `--run-id=${job.run_id}`], { cwd: ROOT, stdio: 'inherit' });
+    child.on('exit', resolve);
+  });
+  if (code !== 0) throw new Error(`sam-reel-sync-job exited ${code}`);
+}
+
 /** "Re-read plan files" from the dashboard: read the Pick n Mix statements on this PC, then rebuild the customer view. */
 async function planImportJob() {
   const { job } = await api('GET', null, '?action=plan-import-next');
@@ -363,6 +374,7 @@ async function statusWatch() {
 
 /** Scheduled every few minutes: opens the browser only for a queued job, a waiting repair, or the hourly schedule read. */
 async function jobs() {
+  await samReelSyncJob().catch((e) => console.error(`sam reel sync: ${e.message}`));
   await planImportJob().catch((e) => console.error(`plan import: ${e.message}`));
   await socialRenderJob().catch((e) => console.error(`social render: ${e.message}`));
   await repairJob().catch((e) => console.error(`repair queue: ${e.message}`));

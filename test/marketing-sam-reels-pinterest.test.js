@@ -7,7 +7,8 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { placementStatus } from '../lib/marketing/delivery-status.mjs';
 import { readSamReelPlan, planStatus, plannedAtLondon } from '../lib/marketing/sam-reel-plan.mjs';
-import { PLACEMENTS, assetKey, stepKey, SERIES } from '../lib/marketing/sam-reel-config.mjs';
+import { PLACEMENTS, assetKey, stepKey, SERIES, xlsxPath } from '../lib/marketing/sam-reel-config.mjs';
+import { pastPrepare } from '../lib/marketing/sam-reel-sync.mjs';
 
 function load() {
   const win = { localStorage: { getItem: () => null, setItem() {} } };
@@ -19,20 +20,28 @@ function load() {
   return win;
 }
 
-test('xlsx has 145 reels; E01 is 15 Dec 2026 and approved from the notes', () => {
-  const rows = readSamReelPlan();
+test('live Drive xlsx has 145 reels; Christmas Day is empty; S01/O01/I01/R06 match the master plan', () => {
+  const rows = readSamReelPlan(xlsxPath());
   assert.equal(rows.length, 145);
-  const e01 = rows.find((r) => r.reel_id === 'E01');
-  assert.equal(e01.title, 'Why does my camera get exposure wrong?');
-  assert.equal(e01.suggested_date, '2026-12-15');
-  assert.equal(e01.plan_status, 'approved');
-  assert.equal(e01.built_file, 'E01-why-camera-gets-exposure-wrong-sam-v1.mp4');
+  const of = (id) => rows.find((r) => r.reel_id === id);
+  assert.equal(of('E01').suggested_date, '2026-12-15');
+  assert.equal(of('S01').suggested_date, '2026-12-28');
+  assert.equal(of('O01').suggested_date, '2026-12-30');
+  assert.equal(of('I01').suggested_date, '2027-01-01');
+  assert.equal(of('R06').suggested_date, '2027-01-25');
+  assert.ok(!rows.some((r) => r.suggested_date === '2026-12-25'));
+  assert.equal(of('E12').plan_status, 'not_in_final_video');
   assert.equal(assetKey('E01'), 'video|sam-reel|E01');
   assert.equal(stepKey('E01'), 'sam-reel|E01');
   assert.equal(SERIES, 'Sam reels');
   assert.deepEqual(PLACEMENTS, ['instagram_feed', 'facebook_feed', 'tiktok_video', 'youtube_short', 'pinterest_video_pin']);
-  assert.equal(rows.filter((r) => r.suggested_date && r.planned_at).length, 143);
-  assert.equal(rows.find((r) => r.reel_id === 'E12').plan_status, 'not_in_final_video');
+});
+
+test('rows past prepare are left untouched', () => {
+  assert.equal(pastPrepare(null), false);
+  assert.equal(pastPrepare({ stage: 'prepare' }), false);
+  assert.equal(pastPrepare({ stage: 'published', provider_id: 'x' }), true);
+  assert.equal(pastPrepare({ stage: 'prepare', platform_state: 'published' }), true);
 });
 
 test('plan status: missing is never published; built file without approved is built', () => {

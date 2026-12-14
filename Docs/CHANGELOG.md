@@ -2,6 +2,14 @@
 
 All notable changes to the AI GEO Audit Dashboard project will be documented in this file.
 
+## [2026-12-14] - Sam reel sync reads the live Drive plan on Alan's PC (Q2230)
+
+**Problem:** Vercel Sync imported the committed `data/sam-reels` copy, so S01 landed on Christmas Day and later reels sat one slot early. GPT already used the live Drive xlsx. A re-commit after every plan edit is a memory burden.
+
+**Change:** Sync Sam reel plan queues for Alan's PC (same as Pick n Mix plan files). The PC job reads `SAM_REEL_PLAN_DIR` / Drive Desktop `Academy Short reels social media/SAM-REEL-MASTER-PLAN.xlsx` and fails if that file is missing — no repo fallback. Rows past `prepare` (E01 published) are not written. Collector `--jobs` picks the queue every 5 minutes.
+
+**Tests:** `test/marketing-sam-reels-pinterest.test.js`; Playwright `scripts/playwright-verify-q2230-sam-reel-live-plan.mjs`.
+
 ## [2026-12-14] - Sam reel series + Pinterest channel (Q2115)
 
 **Problem:** 145 approved Sam reels lived only in an xlsx; Marketing had no series import, no Pinterest placement, and unknown Pin metrics would have nowhere to land.
