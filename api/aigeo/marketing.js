@@ -69,6 +69,7 @@ import { cronOrAdmin } from '../../lib/api/cronAuth.js';
 import { validateQuery } from '../../lib/marketing/query/english.mjs';
 import { finishRun, logRun, serviceClient } from '../../lib/marketing/store.mjs';
 import { syncOrders, syncPostcodes, syncProfiles } from '../../lib/marketing/sync.mjs';
+import { syncSamReels } from '../../lib/marketing/sam-reel-sync.mjs';
 
 const SET_BY = 'Alan (dashboard, admin key)';
 const STEPS = { profiles: syncProfiles, orders: syncOrders, postcodes: syncPostcodes, customers: rebuildCustomers };
@@ -232,6 +233,24 @@ const POSTS = {
   'presend-check': (sb, b) => presendCheck(sb, b.export_id),
   'identity-separate': (sb, b) => separateIdentity(sb, b, () => runStep(sb, 'customers')),
   'plan-import-request': async (sb) => ({ run_id: await logRun(sb, { kind: 'plan-import', status: 'queued', host: 'dashboard', items_total: 0, items_done: 0, checkpoint: { step: 'waiting for Alan\'s PC (checks every 5 min)' } }) }),
+  'sam-reel-sync-start': async (sb) => {
+    const { data: live } = await sb.from('marketing_collector_runs').select('run_id').eq('kind', 'sam-reel-sync').eq('status', 'running').maybeSingle();
+    if (live) return { run_id: live.run_id, already: true };
+    return { run_id: await logRun(sb, { kind: 'sam-reel-sync', status: 'running', host: 'vercel', items_total: 0, items_done: 0, checkpoint: { step: 'starting' } }) };
+  },
+  'sam-reel-sync-run': async (sb, b) => {
+    const runId = b.run_id;
+    if (!runId) throw new Error('run_id is needed');
+    const beat = async (p) => { await sb.from('marketing_collector_runs').update({ heartbeat_at: new Date().toISOString(), ...p }).eq('run_id', runId); };
+    try {
+      const out = await syncSamReels(sb, { onProgress: beat });
+      await finishRun(sb, runId, { status: 'ok', summary: out, items_done: out.reels, items_total: out.reels, checkpoint: { step: 'done' } });
+      return { run_id: runId, ...out };
+    } catch (err) {
+      await finishRun(sb, runId, { status: 'failed', error: String(err?.message || err).slice(0, 500) });
+      throw err;
+    }
+  },
   collector: (sb, b) => { const read = COLLECTOR_READS[b.kind_of]; return read ? read(sb, b.data || {}, b.data?.run_id) : ingest(sb, b); },
   'schedule-link': (sb, b) => linkSchedule(sb, b, SET_BY),
   'frequency-exception': (sb, b) => recordException(sb, b, SET_BY),

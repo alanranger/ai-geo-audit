@@ -70,7 +70,7 @@ function load() {
 }
 const plain = (x) => JSON.parse(JSON.stringify(x));
 
-const ORDER = [['email', 'Squarespace email'], ['facebook', 'Facebook'], ['instagram', 'Instagram'], ['instagram_story', 'Instagram Stories'], ['linkedin', 'LinkedIn'], ['gbp', 'Google Business'], ['youtube', 'YouTube Shorts']];
+const ORDER = [['email', 'Squarespace email'], ['facebook', 'Facebook'], ['instagram', 'Instagram'], ['instagram_story', 'Instagram Stories'], ['linkedin', 'LinkedIn'], ['gbp', 'Google Business'], ['youtube', 'YouTube Shorts'], ['pinterest', 'Pinterest']];
 const gbpStep = step('step|gbp|2026-11-20|/x', '2026-11-13', 'Google Business', 'GBP', { gbp: 'exception', optional: true, state: { status: 'done' } });
 const withGbp = () => ({ quarter_plan: plan(), campaign: { weeks: [{ steps: [gbpStep] }] } });
 const counts = (r) => [r.sched, r.waiting, r.drafts];
@@ -88,7 +88,7 @@ function expectedPlacements(mix, place, re) {
   };
 }
 
-test('seven top-level rows in Alan\'s order, first "Squarespace email"; headline 7 channels; no combined / indented rows', () => {
+test('eight top-level rows in Alan\'s order, first "Squarespace email"; headline 8 channels; no combined / indented rows', () => {
   const m = plain(load().mkChannels.build(withGbp(), board, TODAY));
   assert.deepEqual(m.rows.map((r) => [r.key, r.label]), ORDER);
   assert.ok(m.rows.every((r) => !r.sub && !r.missing));
@@ -96,7 +96,7 @@ test('seven top-level rows in Alan\'s order, first "Squarespace email"; headline
   const rows = [...html.matchAll(/<tr class="([^"]*)" data-mkch-go="([^"]+)" data-mkch-row="([^"]+)"[^>]*><td class="left"><span class="mkch-name">([^<]+)</g)];
   assert.deepEqual(rows.map((x) => [x[3], x[4]]), ORDER, 'rendered in the same order');
   assert.ok(rows.every((x) => x[1] === 'mkch-r'), 'all rows at the same level');
-  assert.match(html, /<div class="mko-head">7 <span class="mko-unit">channels · next post and gaps<\/span><\/div>/);
+  assert.match(html, /<div class="mko-head">8 <span class="mko-unit">channels · next post and gaps<\/span><\/div>/);
   assert.doesNotMatch(html, /└|mkch-sub|Facebook \+ Instagram<|data-mkch-row="fbig"/, 'no combined parent row, no indented sub-rows');
 });
 
@@ -260,10 +260,10 @@ test('tile HTML: columns, reconciliation in the title hover only (no on-face lin
   assert.doesNotMatch(face, /= content mix|data-mkch-rec|covered by GPT post|mkch-cov/, 'no reconciliation line or grey covered note on the face');
   assert.match(html, /data-mkch-row="linkedin" title="Open the schedule: LinkedIn\n1 generated step not counted again \(GPT&#39;s own LinkedIn post that day covers them\)|data-mkch-row="linkedin" title="Open the schedule: LinkedIn\n1 generated step not counted again \(GPT's own LinkedIn post that day covers them\)/);
   assert.match(html, /data-mkch-row="email" title="Open the schedule: Squarespace email"/);
-  for (const [row, go] of [['email', 'email'], ['facebook', 'facebook'], ['instagram', 'instagram'], ['instagram_story', 'instagram'], ['linkedin', 'linkedin'], ['gbp', 'google'], ['youtube', 'youtube']]) assert.match(html, new RegExp(`data-mkch-go="${go}" data-mkch-row="${row}"`));
+  for (const [row, go] of [['email', 'email'], ['facebook', 'facebook'], ['instagram', 'instagram'], ['instagram_story', 'instagram'], ['linkedin', 'linkedin'], ['gbp', 'google'], ['youtube', 'youtube'], ['pinterest', 'pinterest']]) assert.match(html, new RegExp(`data-mkch-go="${go}" data-mkch-row="${row}"`));
   const none = win.mkChannelsTileHtml(s, { error: 'HTTP 500' }, TODAY);
   for (const [k, label] of ORDER.filter(([k]) => !['email', 'gbp'].includes(k))) assert.match(none, new RegExp(`data-mkch-row="${k}" title="The delivery-status board \\(placements and Shorts\\) could not be read: HTTP 500"><td class="left"><span class="mkch-name">${label}</span></td><td>—</td><td>—</td><td>—</td>`));
-  assert.equal([...none.matchAll(/data-mkch-row=/g)].length, 7, 'still seven rows');
+  assert.equal([...none.matchAll(/data-mkch-row=/g)].length, 8, 'still eight rows');
 });
 
 test('tile order (tidy 10 Nov 20:11): content mix · by channel · Email capacity · Eligible audience, then Data & alignment health · Needs Alan; fixed columns; decision alert only when one waits', () => {
