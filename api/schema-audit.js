@@ -1293,6 +1293,7 @@ export default async function handler(req, res) {
     const modeInput = String(query.mode ?? '').trim().toLowerCase();
     const mode = modeInput === 'sample' ? 'sample' : 'full';
     const queryLimit = parsePositiveInt(query.limit);
+    const queryOffset = parsePositiveInt(query.offset) || 0;
     const querySampleSize = parsePositiveInt(query.sampleSize);
     const queryServiceOnly = parseBoolean(query.serviceOnly);
     const queryTier = normalizeQaTierInput(query.tier);
@@ -1308,6 +1309,7 @@ export default async function handler(req, res) {
     let body = {};
     let bodyMode = null;
     let bodyLimit = null;
+    let bodyOffset = 0;
     let bodySampleSize = null;
     let bodyServiceOnly = false;
     let bodyTier = 'all';
@@ -1330,6 +1332,7 @@ export default async function handler(req, res) {
       }
       bodyMode = String(body.mode ?? '').trim().toLowerCase();
       bodyLimit = parsePositiveInt(body.limit);
+      bodyOffset = parsePositiveInt(body.offset) || 0;
       bodySampleSize = parsePositiveInt(body.sampleSize);
       bodyServiceOnly = parseBoolean(body.serviceOnly);
       bodyTier = normalizeQaTierInput(body.tier);
@@ -1374,6 +1377,7 @@ export default async function handler(req, res) {
       runMode = 'sample';
     }
     const runLimit = queryLimit || bodyLimit || null;
+    const runOffset = queryOffset || bodyOffset || 0;
     const runSampleSize = querySampleSize || bodySampleSize || 25;
     const runServiceOnly = queryServiceOnly || bodyServiceOnly;
     const runTier = queryTier === 'all' ? bodyTier : queryTier;
@@ -1434,8 +1438,34 @@ export default async function handler(req, res) {
       });
     }
 
-    urls = selectUrlsForMode(tierScopedUrls, runMode, runLimit, runSampleSize);
+    urls = selectUrlsForMode(tierScopedUrls, runMode, null, runSampleSize);
+    const chunkTotal = urls.length;
+    if (runLimit) urls = urls.slice(runOffset, runOffset + runLimit);
     
+    if (urls.length === 0 && runOffset > 0) {
+      return res.status(200).json({
+        status: 'ok',
+        source: 'schema-audit',
+        data: { pages: [] },
+        meta: {
+          generatedAt: new Date().toISOString(),
+          urlsScanned: 0,
+          selection: {
+            mode: runMode,
+            limit: runLimit,
+            offset: runOffset,
+            nextOffset: runOffset,
+            chunkTotal,
+            chunkDone: true,
+            sampleSize: runSampleSize,
+            serviceOnly: runServiceOnly,
+            tier: runTier,
+            crawlListKind
+          }
+        }
+      });
+    }
+
     if (urls.length === 0) {
       let noUrlMessage = '';
       if (runServiceOnly) {
@@ -1944,6 +1974,10 @@ export default async function handler(req, res) {
         selection: {
           mode: runMode,
           limit: runLimit,
+          offset: runOffset,
+          nextOffset: runOffset + urls.length,
+          chunkTotal,
+          chunkDone: runOffset + urls.length >= chunkTotal,
           sampleSize: runSampleSize,
           serviceOnly: runServiceOnly,
           tier: runTier,

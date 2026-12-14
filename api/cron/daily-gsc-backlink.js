@@ -240,10 +240,14 @@ export default async function handler(req, res) {
       last_error: null
     });
 
+    const skipSchemaCrawl = req.query.skipSchema === '1' || req.query.skipSchema === 'true'
+      || req.query.monday === '1' || req.query.monday === 'true';
+    const mondayLite = req.query.monday === '1' || req.query.monday === 'true';
     const audit = await runFullAudit({
       baseUrl,
       propertyUrl,
-      dateRangeDays: 28
+      dateRangeDays: 28,
+      skipSchemaCrawl
     });
 
     // Same Brand demand refresh as GSC & Backlink Audit button / Dashboard full refresh
@@ -304,6 +308,9 @@ export default async function handler(req, res) {
 
     let pageTimeseriesSave = null;
     try {
+      if (mondayLite) {
+        pageTimeseriesSave = { status: 'skipped', message: 'monday_lite' };
+      } else {
       const moneyPages = Array.isArray(audit.moneyPagesMetrics?.rows)
         ? audit.moneyPagesMetrics.rows
         : [];
@@ -322,6 +329,7 @@ export default async function handler(req, res) {
             rows: gridRows
           })
         });
+      }
       }
     } catch (err) {
       pageTimeseriesSave = { status: 'error', message: err.message };

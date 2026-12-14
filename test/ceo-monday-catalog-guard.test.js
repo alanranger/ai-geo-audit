@@ -24,6 +24,11 @@ function stubFetch() {
   return calls;
 }
 
+test('Monday audit_scan skips nested schema crawl', () => {
+  const audit = steps.find((s) => s.key === 'audit_scan');
+  assert.match(audit.path, /skipSchema=1/);
+});
+
 test('catalog: extractability + schema QA sync is its own step, after audit_scan and schema_qa, before the rendered ①', () => {
   const ext = keys.indexOf('content_extractability_sync');
   const render = keys.indexOf('trad_seo_render');
@@ -38,7 +43,12 @@ test('catalog: extractability + schema QA sync is its own step, after audit_scan
 
 test('dispatch: the extractability step calls content-extractability then the schema QA sync; the ① step calls start', async () => {
   const calls = stubFetch();
-  await runFullStep(steps[keys.indexOf('content_extractability_sync')], { base: 'https://x', headers: {}, propertyUrl: 'sc-domain:alanranger.com', progress: {} });
+  const progress = {};
+  const step = steps[keys.indexOf('content_extractability_sync')];
+  const tick1 = await runFullStep(step, { base: 'https://x', headers: {}, propertyUrl: 'sc-domain:alanranger.com', progress });
+  assert.equal(tick1.done, false);
+  if (tick1.trad_seo_full) progress.trad_seo_full = tick1.trad_seo_full;
+  await runFullStep(step, { base: 'https://x', headers: {}, propertyUrl: 'sc-domain:alanranger.com', progress });
   assert.match(calls[0].url, /\/api\/aigeo\/content-extractability\?tier=all/);
   assert.match(calls[1].url, /\/api\/aigeo\/traditional-seo-sync-schema-qa$/);
   const calls2 = stubFetch();

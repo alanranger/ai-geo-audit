@@ -29,6 +29,13 @@ import {
   rankingWallExceeded,
   slimRankingForPersist
 } from '../../lib/ceo-weekly/monday-ranking-guards.js';
+import {
+  forceFailSafeForEmail,
+  markRetry,
+  shouldRetryStep,
+  staleBannerText,
+  staleStepKeys
+} from '../../lib/ceo-weekly/monday-resilience.js';
 
 const FLAG_KEY = 'ceo_monday_full_refresh';
 
@@ -74,6 +81,10 @@ function emptyProgress(weekStart) {
     trad_seo_render: null,
     trad_seo_broken: null,
     trad_seo_render_done_id: null,
+    schema_qa: null,
+    trad_seo_full: null,
+    ke: null,
+    retries: {},
     multi_ticks: 0
   };
 }
@@ -99,12 +110,6 @@ function readProgress(state, weekStart) {
   const details = state?.last_details;
   if (details && typeof details === 'object' && details.week_start === weekStart) return details;
   return null;
-}
-
-function depsFailed(step, failedKeys) {
-  if (!step.dependsOn?.length) return null;
-  const bad = step.dependsOn.filter((d) => failedKeys.includes(d));
-  return bad.length ? bad.join(', ') : null;
 }
 
 function abortRankingResult(reason) {
@@ -166,15 +171,33 @@ export default async function handler(req, res) {
       progress.steps = (progress.steps || []).filter((s) => s.key !== 'ceo_weekly_email');
     }
 
+    const startedAt = progress.step_index === 0
+      ? new Date().toISOString()
+      : (state?.started_at || new Date().toISOString());
     await saveState(sb, {
       state: 'running',
-      started_at: progress.step_index === 0
-        ? new Date().toISOString()
-        : (state?.started_at || new Date().toISOString()),
+      started_at: startedAt,
       finished_at: null,
       last_error: null,
       last_details: progress
     });
+    if (progress.step_index === 0 && !progress.run_row_started) {
+      progress.run_row_started = true;
+      const { count } = await sb
+        .from('ceo_weekly_refresh_runs')
+        .select('id', { count: 'exact', head: true })
+        .eq('week_start', weekStart);
+      if (!Number(count)) {
+        await sb.from('ceo_weekly_refresh_runs').insert({
+          week_start: weekStart,
+          status: 'running',
+          steps: [],
+          finished_at: null,
+          error: null,
+          started_at: startedAt
+        });
+      }
+    }
 
     let ran = 0;
     const maxPerTick = 4;
@@ -183,40 +206,30 @@ export default async function handler(req, res) {
       const step = allSteps[progress.step_index];
       if (ran > 0 && !step.light) break;
 
-      const skipDeps = depsFailed(step, progress.failed_keys);
       let result;
 
-      if (skipDeps) {
-        result = {
-          ok: false,
-          done: true,
-          status: 200,
-          ms: 0,
-          body: null,
-          error: `Skipped — ${skipDeps} failed`
-        };
-      } else if (step.key === 'ranking_ai' && rankingWallExceeded(progress)) {
+      if (step.key === 'ranking_ai' && rankingWallExceeded(progress)) {
         result = abortRankingResult('ranking_aborted_wall_clock_90m');
       } else if (step.key === 'ranking_ai' && rankingTicksExceeded(progress)) {
         result = abortRankingResult('ranking_aborted_max_ticks');
       } else if (step.kind === 'email') {
-        const criticalFailed = ['audit_scan', 'ranking_ai', 'ceo_brief_sense_check'].some((k) => progress.failed_keys.includes(k));
-        const partial = progress.failed_keys.length > 0;
+        const staleKeys = staleStepKeys(progress);
+        const partial = staleKeys.length > 0;
         const report = await runCeoWeeklyReport({
           weekStart,
           propertyUrl,
           skipGate: true,
           forceResend: true,
-          forceFailSafe: criticalFailed,
-          failReason: criticalFailed
-            ? `monday_full_deps_failed:${progress.failed_keys.join(',')}`
-            : undefined,
+          forceFailSafe: forceFailSafeForEmail(),
+          staleSteps: staleKeys,
+          staleBanner: staleBannerText(staleKeys, weekStart),
           dryRun: false,
           refreshLog: {
             source: 'monday_full_refresh_cron',
-            status: criticalFailed || partial ? 'partial' : 'ok',
+            status: partial ? 'partial' : 'ok',
             steps: progress.steps,
-            finished_at: new Date().toISOString()
+            finished_at: new Date().toISOString(),
+            error: partial ? `stale_steps:${staleKeys.join(',')}` : null
           }
         });
         const held = report?.mode === 'held';
@@ -227,9 +240,7 @@ export default async function handler(req, res) {
           status: 200,
           ms: null,
           body: report,
-          error: report?.mode === 'fail_safe' && criticalFailed
-            ? (report?.gate?.reason || 'fail_safe')
-            : null
+          error: report?.mode === 'fail_safe' ? (report?.gate?.reason || 'fail_safe') : null
         };
         if (held) progress.email_held = true;
         else if (ok) progress.email_sent = true;
@@ -263,8 +274,23 @@ export default async function handler(req, res) {
       if (result.trad_seo_render) progress.trad_seo_render = result.trad_seo_render;
       if (result.trad_seo_broken) progress.trad_seo_broken = result.trad_seo_broken;
       if (result.brief_gate) progress.brief_gate = result.brief_gate;
+      if (result.schema_qa !== undefined) progress.schema_qa = result.schema_qa;
+      if (result.trad_seo_full !== undefined) progress.trad_seo_full = result.trad_seo_full;
+      if (result.ke !== undefined) progress.ke = result.ke;
 
       const stepDone = result.done !== false;
+      if (stepDone && !result.ok && shouldRetryStep(progress, step.key, result)) {
+        markRetry(progress, step.key);
+        await saveState(sb, { state: 'running', last_details: progress, last_error: null });
+        return sendJson(res, 200, {
+          ok: true,
+          status: 'retry',
+          weekStart,
+          next_step: step.key,
+          progress,
+          retry: progress.retries?.[step.key] || 1
+        });
+      }
       if (stepDone) {
         progress.multi_ticks = 0;
         progress.steps.push({
@@ -292,6 +318,9 @@ export default async function handler(req, res) {
         }
         if (step.key === 'domain_strength') progress.domain_strength = null;
         if (step.key === 'gsc_url_inspection') progress.gsc = null;
+        if (step.key === 'schema_qa') progress.schema_qa = null;
+        if (step.key === 'content_extractability_sync') progress.trad_seo_full = null;
+        if (step.key === 'ke_topup') progress.ke = null;
         if (step.key === 'silent_faults') progress.silent_faults = null;
         if (step.key === 'trad_seo_render') {
           progress.trad_seo_render_done_id = progress.trad_seo_render?.runId || result.body?.run_id || progress.trad_seo_render_done_id;
@@ -327,13 +356,25 @@ export default async function handler(req, res) {
         last_details: progress,
         last_error: outcome.error
       });
-      await sb.from('ceo_weekly_refresh_runs').upsert({
+      const runPatch = {
         week_start: weekStart,
         status: outcome.runStatus,
         steps: progress.steps,
         finished_at: new Date().toISOString(),
         error: outcome.runError
-      }, { onConflict: 'week_start' });
+      };
+      const { data: openRun } = await sb
+        .from('ceo_weekly_refresh_runs')
+        .select('id')
+        .eq('week_start', weekStart)
+        .is('finished_at', null)
+        .limit(1)
+        .maybeSingle();
+      if (openRun?.id) {
+        await sb.from('ceo_weekly_refresh_runs').update(runPatch).eq('id', openRun.id);
+      } else {
+        await sb.from('ceo_weekly_refresh_runs').insert({ ...runPatch, started_at: startedAt });
+      }
     }
 
     return sendJson(res, 200, {

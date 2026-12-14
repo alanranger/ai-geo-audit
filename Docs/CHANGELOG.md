@@ -2,6 +2,14 @@
 
 All notable changes to the AI GEO Audit Dashboard project will be documented in this file.
 
+## [2026-12-14] - Monday CEO refresh: chunked steps, never “no report”
+
+**Problem:** Week of 14 Dec: `audit_scan` hit the Vercel 300 s cap (nested `/api/schema-audit` inside the GSC audit) and the brief was fail-safe “no report”. `schema_qa` took 291 s. Dependants were skipped. Nov 9/16/23 emails sent but no `ceo_weekly_refresh_runs` row because the row was only written at the end.
+
+**Change:** Skip nested schema crawl on Monday (`skipSchema=1`; reuse last schema). Schema QA / KE / extractability tick in chunks under 120 s. Failed steps retry once, then dependants still run on last good data. The brief always sends with a STALE banner instead of fail-safe. Run row written at start. Missing-run alarm cron at 07:00 UK.
+
+**Tests:** `test/monday-resilience.test.js`, `test/ceo-monday-catalog-guard.test.js`.
+
 ## [2026-12-13] - Where we are now bar markers have hover labels
 
 **Problem:** Survival / stretch / bills ticks are 2px and only used the browser `title` delay; the hashed pace overlay had no label.

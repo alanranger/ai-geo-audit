@@ -48,7 +48,8 @@ export default async function handler(req, res) {
       });
     }
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
-    const tick = await tickLlmVisibility({ force: body.force === true, budgetMs: 240000 });
+    const budgetMs = Number(body.budgetMs) > 0 ? Number(body.budgetMs) : 120000;
+    const tick = await tickLlmVisibility({ force: body.force === true, budgetMs });
     return send(res, 200, { ...tick, duration_ms: Date.now() - started });
   } catch (err) {
     return send(res, 500, {

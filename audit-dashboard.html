@@ -91676,16 +91676,14 @@ Confidence: ${c}`;
         debugLog('[Global Run] [CEO weekly email] Starting (last Full Refresh step)...', 'info');
         const failedKeys = ctx.failedKeys instanceof Set ? ctx.failedKeys : new Set();
         const steps = Array.isArray(ctx.steps) ? ctx.steps : [];
-        const criticalFailed = failedKeys.has('audit_scan') || failedKeys.has('ranking_ai');
-        const partial = failedKeys.size > 0;
+        const staleKeys = [...failedKeys];
+        const partial = staleKeys.length > 0;
         const refreshLog = {
           source: 'manual_full_refresh',
-          status: criticalFailed || partial ? 'partial' : 'ok',
+          status: partial ? 'partial' : 'ok',
           started_at: new Date().toISOString(),
           finished_at: new Date().toISOString(),
-          error: criticalFailed
-            ? `manual_full_deps_failed:${[...failedKeys].join(',')}`
-            : (partial ? `manual_full_partial:${[...failedKeys].join(',')}` : null),
+          error: partial ? `stale_steps:${staleKeys.join(',')}` : null,
           steps: steps.map((s) => ({
             key: s.key,
             status: s.status,
@@ -91700,8 +91698,9 @@ Confidence: ${c}`;
             skipGate: true,
             fromFullRefresh: true,
             forceResend: true,
-            forceFailSafe: criticalFailed,
-            failReason: criticalFailed ? refreshLog.error : undefined,
+            forceFailSafe: false,
+            staleSteps: staleKeys,
+            staleBanner: partial ? `STALE — ${staleKeys.join(', ')} failed this week; brief uses last good data.` : undefined,
             refreshLog
           })
         });
@@ -91719,10 +91718,8 @@ Confidence: ${c}`;
 
       // --- orchestrator helpers -------------------------------------------------
 
-      function stepShouldSkipDueToFailedDeps(stepDef, failedKeys) {
-        if (!stepDef.dependsOn || !stepDef.dependsOn.length) return null;
-        const failed = stepDef.dependsOn.filter(d => failedKeys.has(d));
-        return failed.length ? failed.join(', ') : null;
+      function stepShouldSkipDueToFailedDeps() {
+        return null;
       }
 
       function formatGlobalRunElapsed(ms) {
@@ -91859,8 +91856,13 @@ Confidence: ${c}`;
 
           const stepTimeEl = document.getElementById('dashboardRunStepTime');
           const stepTimeInterval = setInterval(() => {
-            if (stepTimeEl) stepTimeEl.textContent = formatGlobalRunElapsed(Date.now() - stepStartTime);
-          }, 100);
+            const elapsed = Date.now() - stepStartTime;
+            if (stepTimeEl) stepTimeEl.textContent = formatGlobalRunElapsed(elapsed);
+            const pct = Math.round((i / stepDefs.length) * 100);
+            const beat = elapsed > 120000 ? 'stalled' : 'alive';
+            const left = stepDefs.length - i;
+            dashboardRunModalSetStep(stepDef.label, `${pct}% · ${beat} · this step ${formatGlobalRunElapsed(elapsed)} · ${left} left`);
+          }, 1000);
 
           await executeGlobalRunStep(stepDef, steps[i], failedKeys, stepStartTime, steps);
 

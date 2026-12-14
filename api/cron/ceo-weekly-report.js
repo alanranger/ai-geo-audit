@@ -98,6 +98,8 @@ export default async function handler(req, res) {
       skipGate: true,
       forceResend: force || fromFull || lateMondayRescueWindow(),
       failReason: req.query?.failReason || req.body?.failReason || undefined,
+      staleSteps: Array.isArray(req.body?.staleSteps) ? req.body.staleSteps : [],
+      staleBanner: String(req.body?.staleBanner || '').trim() || undefined,
       refreshLog: req.body?.refreshLog || null,
       subjectSuffix,
       subject
