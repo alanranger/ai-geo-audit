@@ -7,8 +7,11 @@
 import { writeFileSync, mkdirSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
+import { config as dotenvConfig } from 'dotenv';
 import { listGapFillKeywords } from '../lib/keyword-ranking/gap-fill-empty.js';
 import { summarizeSerpCaptureCoverage } from '../lib/keyword-ranking/dfs-serp-quality.js';
+
+dotenvConfig({ path: '.env.local', quiet: true });
 
 const BASE = process.env.AIGEO_BASE_URL || 'https://ai-geo-audit.vercel.app';
 const PROPERTY = 'https://www.alanranger.com';
@@ -23,10 +26,10 @@ const EXTRA_KEYWORDS = extraArg
 const OUT_DIR = join(dirname(fileURLToPath(import.meta.url)), 'output');
 const OUT = join(OUT_DIR, `gap-fill-${AUDIT_DATE}.json`);
 
-async function postJson(path, body) {
+async function postJson(path, body, extraHeaders = {}) {
   const r = await fetch(`${BASE}${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...extraHeaders },
     body: JSON.stringify(body),
   });
   const text = await r.text();
@@ -149,10 +152,11 @@ const after = await loadRows();
 const afterCov = summarizeSerpCaptureCoverage(after);
 let dials = null;
 try {
+  const cron = String(process.env.CRON_SECRET || '').trim();
   dials = await postJson('/api/aigeo/repair-ranking-dials', {
     propertyUrl: PROPERTY,
     auditDate: AUDIT_DATE,
-  });
+  }, cron ? { Authorization: `Bearer ${cron}` } : {});
 } catch (err) {
   console.error('dial repair failed:', err.message);
 }

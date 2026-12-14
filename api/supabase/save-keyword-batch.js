@@ -171,8 +171,8 @@ export default async function handler(req, res) {
         ...dbRow
       } = row;
       if (!hasStack) dbRow.serp_surface_stack = null;
-      // Failed captures stay null-ranked (unknown) — never invent current rank from last_good.
-      if (isFailedSerpCapture(row)) {
+      // Failed captures must not invent rank from last_good. Keep an observed rank; only null when none.
+      if (isFailedSerpCapture(row) && row.best_rank_group == null) {
         dbRow.best_rank_group = null;
         dbRow.best_rank_absolute = null;
         dbRow.best_url = null;
