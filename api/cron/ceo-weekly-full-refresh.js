@@ -16,6 +16,7 @@ import { createClient } from '@supabase/supabase-js';
 import { authoriseCron, sendJson, londonWeekStartYmd, DEFAULT_PROPERTY } from '../../lib/ceo-weekly/shared.js';
 import { cronHeaders as sharedCronHeaders } from '../../lib/api/cronAuth.js';
 import { runCeoWeeklyReport } from '../../lib/ceo-weekly/report.js';
+import { activeHold } from '../../lib/ceo-weekly/brief-hold.js';
 import {
   buildDashboardFullSteps,
   runFullStep
@@ -144,6 +145,24 @@ export default async function handler(req, res) {
       ? emptyProgress(weekStart)
       : (readProgress(state, weekStart) || emptyProgress(weekStart));
     if (!Array.isArray(progress.failed_keys)) progress.failed_keys = [];
+
+    if (progress.email_held && !progress.email_sent && !forceRestart) {
+      const hold = await activeHold(sb, weekStart);
+      if (!hold) {
+        progress.email_held = false;
+        const emailIdx = allSteps.findIndex((s) => s.key === 'ceo_weekly_email');
+        if (emailIdx >= 0) {
+          progress.step_index = emailIdx;
+          progress.steps = (progress.steps || []).filter((s) => s.key !== 'ceo_weekly_email');
+        }
+        await saveState(sb, {
+          state: 'running',
+          finished_at: null,
+          last_error: null,
+          last_details: progress
+        });
+      }
+    }
 
     if (cancelQuery) {
       progress.cancelled = true;
