@@ -2,6 +2,14 @@
 
 All notable changes to the AI GEO Audit Dashboard project will be documented in this file.
 
+## [2026-12-14] - Sam reel series + Pinterest channel (Q2115)
+
+**Problem:** 145 approved Sam reels lived only in an xlsx; Marketing had no series import, no Pinterest placement, and unknown Pin metrics would have nowhere to land.
+
+**Change:** `pinterest_video_pin` is a real social placement. Sync Sam reel plan reads `SAM_REEL_PLAN_DIR` or `data/sam-reels/SAM-REEL-MASTER-PLAN.xlsx` and upserts `video|sam-reel|<ID>` plus five deliveries (IG Reel, FB Reel, TikTok, YouTube Short, Pinterest). Re-runs update in place and never invent native IDs. Calendar/list/filter/work queue/detail/results/export treat Pinterest as its own channel; Sam reels is a series filter. Missing metrics stay missing. E01 stays planned until GPT records live evidence.
+
+**Tests:** `test/marketing-sam-reels-pinterest.test.js`; Playwright `scripts/playwright-verify-q2115-sam-reels-pinterest.mjs`.
+
 ## [2026-12-14] - Monday pipeline self-chains; weekly carry + monthly full (Q1825)
 
 **Problem:** 14 Dec Full Refresh took 8.5 h. `trad_seo_render` 3 h 04 m (458 pages, 2.6/min, 27 gaps >90 s), `trad_seo_broken_links` 65 min, `gsc_url_inspection` 94 min (20 URLs then a 2 min idle). Cron `*/2` returned `continue` after each ~120 s tick, so work was throttled to the cadence. Q0920’s 120 s budget was never the bottleneck.
