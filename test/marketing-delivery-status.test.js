@@ -9,7 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { CHECK_RULES, emailStatus, placementStatus, taskStatus, watchDecision } from '../lib/marketing/delivery-status.mjs';
+import { CHECK_RULES, emailStatus, placementStatus, publicationIssueCounts, taskStatus, watchDecision } from '../lib/marketing/delivery-status.mjs';
 import { META_STEPS, metaCheck, metaDue } from '../lib/marketing/delivery-status-board.mjs';
 import { deliveryView } from '../lib/marketing/delivery.mjs';
 
@@ -82,6 +82,37 @@ test('Meta: a due post with a failed Meta check = verification unavailable; a pu
   const pub = placementStatus({ ...FOCUS, provider_id: '123_456', provider_url: 'https://facebook.com/123', actual_at: '2026-11-10T18:31:00Z', stage: 'published' }, { now: NOW, meta: { ok: false } });
   assert.equal(pub.code, 'published');
   assert.equal(placementStatus({ ...FOCUS, platform_state: 'scheduled', provider_id: '999' }, { now: NOW }).code, 'scheduled', 'a platform-scheduled Meta post is blue, not published');
+});
+
+test('Q2055: platform_state failed is Failed to publish, never scheduled; overdue scheduled is not_confirmed', () => {
+  const at = '2026-11-09T07:00:00Z';
+  const fail = placementStatus({
+    ...FOCUS, stage: 'scheduled', platform_state: 'failed', planned_at: at, provider_id: '1585182106970593',
+    assets: { editorial: { failed_at: '2026-11-09T08:00:00Z', failed_reason: 'Failed to publish' } },
+    evidence: [{ at: '2026-11-09T08:00:00Z', by: 'GPT', kind: 'native_publication_failure', detail: 'Failed to publish', provider_id: '1585182106970593' }]
+  }, { now: NOW });
+  assert.deepEqual([fail.code, fail.tone, fail.label], ['failed', 'red', 'Failed to publish']);
+  const overdue = placementStatus({
+    ...FOCUS, stage: 'scheduled', platform_state: 'scheduled', planned_at: '2026-11-09T07:00:00Z', provider_id: '999',
+    evidence: [{ by: 'GPT', kind: 'native_queue_readback', text: 'scheduled list' }]
+  }, { now: NOW });
+  assert.equal(overdue.code, 'not_confirmed');
+  assert.equal(overdue.tone, 'amber');
+  const soon = placementStatus({
+    ...FOCUS, stage: 'scheduled', platform_state: 'scheduled', planned_at: '2026-11-09T09:00:00Z', provider_id: '999',
+    evidence: [{ by: 'GPT', kind: 'native_queue_readback', text: 'scheduled list' }]
+  }, { now: NOW });
+  assert.equal(soon.code, 'checking', 'less than 2 hours overdue stays checking, not not_confirmed');
+  const recovered = placementStatus({
+    ...FOCUS, stage: 'scheduled', platform_state: 'scheduled', planned_at: '2026-12-17T08:30:00Z', provider_id: '1473432538020638',
+    assets: { editorial: { publication_failure: false, recovered_from_failure: true } },
+    evidence: [{ by: 'GPT', kind: 'native_queue_readback', text: 'Scheduled queue', source: 'Meta native Scheduled posts' }]
+  }, { now: NOW });
+  assert.equal(recovered.code, 'scheduled', 'recovered future slot stays scheduled');
+  assert.deepEqual(publicationIssueCounts([
+    { stage: 'scheduled', platform_state: 'failed', planned_at: at },
+    { stage: 'scheduled', platform_state: 'scheduled', planned_at: '2026-11-09T07:00:00Z' }
+  ], NOW), { failed: 1, unconfirmed: 1 });
 });
 
 test('Issue 7 native-scheduled + native_queue_readback evidence = Scheduled (not In preparation)', () => {

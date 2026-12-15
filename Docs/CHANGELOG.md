@@ -2,6 +2,14 @@
 
 All notable changes to the AI GEO Audit Dashboard project will be documented in this file.
 
+## [2026-12-15] - Detect social posts that failed or were never confirmed published (Q2055)
+
+**Problem:** Three Meta posts failed to publish (24 Nov IG, 9 Dec FB tuition, 10 Dec FB RPS) and stayed `stage = scheduled` for up to three weeks. The dashboard counted them as fine. GPT later recovered all three into new native slots (`recovered_from_failure: true`); those rows were **not** rewritten to `failed`. The Meta health check tests the connection, not each post.
+
+**Change:** `platform_state = failed` is a first-class status (`failed_at` / `failed_reason` on `assets.editorial` + evidence; no new columns). `placementStatus` never falls through to scheduled. Any row still `stage = scheduled` more than 2 hours after `planned_at` is **Not confirmed published** at read time (not written). Tile 6b shows a red failed note / amber not-confirmed note from a 30-day lookback. Health tile and Monday CEO brief show `Social posts failed / not confirmed: n / n` only when above 0. Meta check label is **Meta connection**.
+
+**Tests:** `test/marketing-delivery-status.test.js`, `test/marketing-channels-tile.test.js`. Playwright `scripts/playwright-verify-q2055-failed-social.mjs`.
+
 ## [2026-12-15] - TikTok is a tracked channel on Marketing 6b/6c/6d (Q1550)
 
 **Problem:** `tiktok_video` placements existed (6 scheduled in the 12-week window) but tile 6b had no TikTok row, so 6c/6d omitted it. Schedule filters already listed TikTok (Q1140).

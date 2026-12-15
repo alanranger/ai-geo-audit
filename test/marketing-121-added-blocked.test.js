@@ -84,14 +84,14 @@ const BOARD = { placements: [
 const WIN = { from: '2026-11-12', to: '2027-02-03' };
 
 test('by-channel tile: added posts count as Sched; Facebook shows "3 Facebook posts blocked — Meta link allowance, resets Tue 1 Dec"', () => {
-  const C = browser(['../lib/marketing-channels-tile.js']).mkChannels;
+  const C = browser(['../lib/marketing-channel-defs.js', '../lib/marketing-channels-tile.js']).mkChannels;
   const ig = C.placementRow([], BOARD, WIN, { place: 'instagram_feed', re: /Instagram/ });
   assert.deepEqual([ig.sched, ig.added, ig.items.every((i) => i.added && i.ref.startsWith('alan-121-'))], [3, 3, true]);
   const li = C.placementRow([], BOARD, WIN, { place: 'linkedin_feed', re: /LinkedIn/ });
   assert.equal(li.sched, 1);
   const fb = C.placementRow([], BOARD, WIN, { place: 'facebook_feed', re: /Facebook/ });
   assert.deepEqual([fb.sched, fb.waiting, fb.drafts, fb.blocked], [0, 0, 0, 3], 'blocked is its own count; the superseded step (no unplanned flag) stays out');
-  const win = browser(['../lib/marketing-channels-tile.js']);
+  const win = browser(['../lib/marketing-channel-defs.js', '../lib/marketing-channels-tile.js']);
   const html = win.mkChannelsTileHtml({ quarter_plan: { purpose_mix: { window: WIN, items: [], deliveries: 0 } }, campaign: { weeks: [] } }, BOARD, '2026-11-12', NOW);
   assert.match(html, /3 Facebook posts blocked — Meta link allowance, resets Tue 1 Dec/);
 });

@@ -296,6 +296,33 @@ test('tile HTML: columns, reconciliation in the title hover only (no on-face lin
   assert.equal([...none.matchAll(/data-mkch-row=/g)].length, 9, 'still nine rows');
 });
 
+test('Q2055: 6b lookback notes failed (red) and not_confirmed (amber); health tile counts both', () => {
+  const win = load();
+  const s = withGbp();
+  const alertBoard = {
+    ...board,
+    placements: [
+      ...board.placements,
+      { step_key: 'ig-fail', placement: 'instagram_feed', planned_at: '2026-11-24T18:30:00Z', status: st('failed') },
+      { step_key: 'fb-late', placement: 'facebook_feed', planned_at: '2026-12-09T18:30:00Z', stage: 'scheduled', status: st('not_confirmed') }
+    ]
+  };
+  const html = win.mkChannelsTileHtml(s, alertBoard, '2026-12-15');
+  assert.match(html, /1 Instagram post failed to publish — Tue 24 Nov/);
+  assert.match(html, /data-mkch-flag="failed"/);
+  assert.match(html, /1 Facebook post not confirmed published — Wed 9 Dec/);
+  assert.match(html, /data-mkch-flag="not_confirmed"/);
+  const face = html.replace(/\s+/g, ' ');
+  assert.match(face, /mkch r-red/);
+  const health = win.mkOverviewTiles.gridHtml({
+    d: { meter: { state: 'never_read' }, identity: {}, runs: {}, tiles: { cleanup: { frozen: [] } }, engagement: {} },
+    s: { quarter_plan: plan(), campaign: { campaigns: [], step_status: {} }, actions: [] },
+    health: { state: 'ok', data: {} },
+    board: alertBoard
+  });
+  assert.match(health, /Social posts failed \/ not confirmed: 1 \/ 1/);
+});
+
 test('tile order (tidy 10 Nov 20:11): content mix · by channel · Email capacity · Eligible audience, then Data & alignment health · Needs Alan; fixed columns; decision alert only when one waits', () => {
   const win = load();
   const s = { quarter_plan: plan(), campaign: { campaigns: [], step_status: {} }, actions: [] };
