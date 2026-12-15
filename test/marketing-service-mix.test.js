@@ -91,7 +91,7 @@ const SHEET = { 1: 600, 2: 1700, 3: 850, 8: 83, 10: 100, 11: 500, 12: 250 };
 function load() {
   const win = { calls: [] };
   const ctx = vm.createContext({ window: win, document: { getElementById: () => null, querySelector: () => null }, Intl, Date, Number, String, Map, Set, JSON, Math, Promise, Array, Object, RegExp, console, setTimeout });
-  for (const f of ['../lib/marketing-channels-tile.js', '../lib/marketing-service-mix.js', '../lib/marketing-overview-tiles.js']) vm.runInContext(fs.readFileSync(new URL(f, import.meta.url), 'utf8'), ctx);
+  for (const f of ['../lib/marketing-channel-defs.js', '../lib/marketing-channels-tile.js', '../lib/marketing-service-mix.js', '../lib/marketing-overview-tiles.js']) vm.runInContext(fs.readFileSync(new URL(f, import.meta.url), 'utf8'), ctx);
   win.mkScheduleFilterRefs = (r, label) => win.calls.push({ refs: [...r].sort(), label });
   return win;
 }
@@ -147,7 +147,7 @@ test('tile model: the by-channel tile\'s items (Sched + Waiting; drafts apart; s
   assert.equal(m.total, byChannelTotal);
   assert.equal(m.rows.reduce((t, r) => t + r.n, 0), byChannelTotal, 'every counted item is in exactly one tier row');
   const row = (k) => m.rows.find((r) => r.key === k);
-  assert.deepEqual(row('workshops_residential').by, { email: 1, facebook: 1, instagram: 1, instagram_story: 0, linkedin: 0, gbp: 0, youtube: 0, pinterest: 0 });
+  assert.deepEqual(row('workshops_residential').by, { email: 1, facebook: 1, instagram: 1, instagram_story: 0, linkedin: 0, gbp: 0, youtube: 0, tiktok: 0, pinterest: 0 });
   assert.deepEqual([row('none').n, row('gift_vouchers').n, row('gift_vouchers').drafts.length], [4, 1, 2], 'YouTube-only post (FB + IG), the untagged email and the Short; gift draft FB + IG in the hover only');
   assert.ok(!m.rows.some((r) => r.items.some((i) => i.ref === 'send|theme|sent')), 'sent emails never counted');
   const targeted = m.rows.filter((r) => r.target_pct != null);
@@ -182,8 +182,11 @@ test('tile HTML: A rows = B row totals; amber 0 cells; gift footnote from the st
   assert.match(html, /<span class="mksv-flag under" data-mksv-flag="under">under-promoted<\/span>/);
   assert.match(html, />Next 12 weeks: what we're promoting, by service<|>Next 12 weeks: what we&#39;re promoting, by service</);
   assert.match(html, />Service × channel coverage</);
+  assert.match(html, /<th>TT<\/th>/);
   assert.match(html, /<th>Pin<\/th>/);
+  assert.match(html, />TikTok</);
   assert.match(html, />Pinterest</);
+  assert.match(win.mkServiceMixStyle, /\.mksv \.tt \{ background: #38bdf8; \}/);
   assert.match(win.mkServiceMixStyle, /\.mksv \.pi \{ background: #818cf8; \}/);
 });
 
@@ -317,7 +320,7 @@ test('grid: Other / not service-specific row in both tiles; Total column and row
   assert.equal(Number(html.match(/data-mksv-grand="(\d+)"/)[1]), grand);
   assert.equal(Number(html.match(/data-mksv-total="(\d+)"/)[1]), grand, 'tile 6c Total row');
   assert.equal((html.match(/data-mksv-check="off"/g) || []).length, 0, 'no ⚠');
-  assert.equal((html.match(/data-mksv-check="ok"/g) || []).length, 8 + 1 + 1, '✓ per channel, the grand total, tile 6c total');
+  assert.equal((html.match(/data-mksv-check="ok"/g) || []).length, 9 + 1 + 1, '✓ per channel, the grand total, tile 6c total');
   assert.match(html, /id="mk-service-b"[\s\S]*data-mksv-row="none"><td class="left mksv-m">Other \/ not service-specific<\/td>/);
   assert.match(html, /data-mksv-rowtotal="workshops_residential">3</);
   assert.doesNotMatch(html, /not service-specific \(tile A\)/, 'no footnote-only items');

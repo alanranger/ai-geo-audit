@@ -65,12 +65,12 @@ const board = {
 function load() {
   const win = {};
   const ctx = vm.createContext({ window: win, document: { getElementById: () => null, querySelector: () => null, head: { insertAdjacentHTML: () => {} } }, Intl, Date, Number, String, Map, Set, JSON, Math, Promise, Array, Object, RegExp, console, setTimeout });
-  for (const f of ['../lib/marketing-channels-tile.js', '../lib/marketing-overview-tiles.js']) vm.runInContext(fs.readFileSync(new URL(f, import.meta.url), 'utf8'), ctx);
+  for (const f of ['../lib/marketing-channel-defs.js', '../lib/marketing-channels-tile.js', '../lib/marketing-overview-tiles.js']) vm.runInContext(fs.readFileSync(new URL(f, import.meta.url), 'utf8'), ctx);
   return win;
 }
 const plain = (x) => JSON.parse(JSON.stringify(x));
 
-const ORDER = [['email', 'Squarespace email'], ['facebook', 'Facebook'], ['instagram', 'Instagram'], ['instagram_story', 'Instagram Stories'], ['linkedin', 'LinkedIn'], ['gbp', 'Google Business'], ['youtube', 'YouTube Shorts'], ['pinterest', 'Pinterest']];
+const ORDER = [['email', 'Squarespace email'], ['facebook', 'Facebook'], ['instagram', 'Instagram'], ['instagram_story', 'Instagram Stories'], ['linkedin', 'LinkedIn'], ['gbp', 'Google Business'], ['youtube', 'YouTube Shorts'], ['tiktok', 'TikTok'], ['pinterest', 'Pinterest']];
 const gbpStep = step('step|gbp|2026-11-20|/x', '2026-11-13', 'Google Business', 'GBP', { gbp: 'exception', optional: true, state: { status: 'done' } });
 const withGbp = () => ({ quarter_plan: plan(), campaign: { weeks: [{ steps: [gbpStep] }] } });
 const counts = (r) => [r.sched, r.waiting, r.drafts];
@@ -88,7 +88,7 @@ function expectedPlacements(mix, place, re) {
   };
 }
 
-test('eight top-level rows in Alan\'s order, first "Squarespace email"; headline 8 channels; no combined / indented rows', () => {
+test('nine top-level rows in Alan\'s order, first "Squarespace email"; headline 9 channels; no combined / indented rows', () => {
   const m = plain(load().mkChannels.build(withGbp(), board, TODAY));
   assert.deepEqual(m.rows.map((r) => [r.key, r.label]), ORDER);
   assert.ok(m.rows.every((r) => !r.sub && !r.missing));
@@ -96,7 +96,7 @@ test('eight top-level rows in Alan\'s order, first "Squarespace email"; headline
   const rows = [...html.matchAll(/<tr class="([^"]*)" data-mkch-go="([^"]+)" data-mkch-row="([^"]+)"[^>]*><td class="left"><span class="mkch-name">([^<]+)</g)];
   assert.deepEqual(rows.map((x) => [x[3], x[4]]), ORDER, 'rendered in the same order');
   assert.ok(rows.every((x) => x[1] === 'mkch-r'), 'all rows at the same level');
-  assert.match(html, /<div class="mko-head">8 <span class="mko-unit">channels · next post and gaps<\/span><\/div>/);
+  assert.match(html, /<div class="mko-head">9 <span class="mko-unit">channels · next post and gaps<\/span><\/div>/);
   assert.doesNotMatch(html, /└|mkch-sub|Facebook \+ Instagram<|data-mkch-row="fbig"/, 'no combined parent row, no indented sub-rows');
 });
 
@@ -135,6 +135,19 @@ test('YouTube Shorts counts sam-reel youtube_short placements; content Shorts st
   assert.deepEqual([yt.sched, yt.sent, yt.next], [3, 1, '2026-11-17'], 'content a+b plus N01 scheduled; E01 published; cancelled dropped');
   assert.equal(yt.items.filter((i) => String(i.ref || i.key).includes('sam-reel|N01')).length, 1);
   assert.ok(!yt.items.some((i) => String(i.key).startsWith('video|sam-reel|')));
+});
+
+test('TikTok row counts tiktok_video placements (same bucket rules as other social rows)', () => {
+  const extra = {
+    ...board,
+    placements: [
+      ...board.placements,
+      { step_key: 'sam-reel|N01', placement: 'tiktok_video', planned_at: '2026-12-18T18:00:00Z', status: st('scheduled'), stage: 'scheduled' },
+      { step_key: 'sam-reel|E01', placement: 'tiktok_video', planned_at: '2026-12-15T18:00:00Z', status: st('published'), stage: 'published' }
+    ]
+  };
+  const tt = plain(load().mkChannels.build(withGbp(), extra, TODAY)).rows.find((r) => r.key === 'tiktok');
+  assert.deepEqual([tt.sched, tt.sent, tt.next], [1, 1, '2026-12-18']);
 });
 
 test('a LocalViking schedule counts once as scheduled, never as a draft', () => {
@@ -277,10 +290,10 @@ test('tile HTML: columns, reconciliation in the title hover only (no on-face lin
   assert.doesNotMatch(face, /= content mix|data-mkch-rec|covered by GPT post|mkch-cov/, 'no reconciliation line or grey covered note on the face');
   assert.match(html, /data-mkch-row="linkedin" title="Open the schedule: LinkedIn\n1 generated step not counted again \(GPT&#39;s own LinkedIn post that day covers them\)|data-mkch-row="linkedin" title="Open the schedule: LinkedIn\n1 generated step not counted again \(GPT's own LinkedIn post that day covers them\)/);
   assert.match(html, /data-mkch-row="email" title="Open the schedule: Squarespace email"/);
-  for (const [row, go] of [['email', 'email'], ['facebook', 'facebook'], ['instagram', 'instagram'], ['instagram_story', 'instagram'], ['linkedin', 'linkedin'], ['gbp', 'google'], ['youtube', 'youtube'], ['pinterest', 'pinterest']]) assert.match(html, new RegExp(`data-mkch-go="${go}" data-mkch-row="${row}"`));
+  for (const [row, go] of [['email', 'email'], ['facebook', 'facebook'], ['instagram', 'instagram'], ['instagram_story', 'instagram'], ['linkedin', 'linkedin'], ['gbp', 'google'], ['youtube', 'youtube'], ['tiktok', 'tiktok'], ['pinterest', 'pinterest']]) assert.match(html, new RegExp(`data-mkch-go="${go}" data-mkch-row="${row}"`));
   const none = win.mkChannelsTileHtml(s, { error: 'HTTP 500' }, TODAY);
   for (const [k, label] of ORDER.filter(([k]) => !['email', 'gbp'].includes(k))) assert.match(none, new RegExp(`data-mkch-row="${k}" title="The delivery-status board \\(placements and Shorts\\) could not be read: HTTP 500"><td class="left"><span class="mkch-name">${label}</span></td><td>—</td><td>—</td><td>—</td>`));
-  assert.equal([...none.matchAll(/data-mkch-row=/g)].length, 8, 'still eight rows');
+  assert.equal([...none.matchAll(/data-mkch-row=/g)].length, 9, 'still nine rows');
 });
 
 test('tile order (tidy 10 Nov 20:11): content mix · by channel · Email capacity · Eligible audience, then Data & alignment health · Needs Alan; fixed columns; decision alert only when one waits', () => {

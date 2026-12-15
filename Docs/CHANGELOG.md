@@ -2,6 +2,14 @@
 
 All notable changes to the AI GEO Audit Dashboard project will be documented in this file.
 
+## [2026-12-15] - TikTok is a tracked channel on Marketing 6b/6c/6d (Q1550)
+
+**Problem:** `tiktok_video` placements existed (6 scheduled in the 12-week window) but tile 6b had no TikTok row, so 6c/6d omitted it. Schedule filters already listed TikTok (Q1140).
+
+**Change:** `lib/marketing-channel-defs.js` is the tile channel list (TikTok after YouTube Shorts, before Pinterest). 6b/6c/6d read it. TikTok bar colour `#38bdf8` (sky, not warning red, not Pin indigo). Clicking the row uses `go: tiktok` → the existing schedule TikTok chip.
+
+**Tests:** `test/marketing-channels-tile.test.js`, `test/marketing-service-mix.test.js`.
+
 ## [2026-12-15] - YouTube Shorts row counts Sam-reel youtube_short placements (Q1525)
 
 **Problem:** Tile 6b YouTube Shorts only read `board.content` short_video rows and skipped `video|sam-reel|`, so booked Sam-reel YouTube Shorts never appeared (Sched 1, Next 15 Dec). Facebook / Instagram / Pinterest already used `placementRow()`.
