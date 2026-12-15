@@ -147,7 +147,7 @@ test('tile model: the by-channel tile\'s items (Sched + Waiting; drafts apart; s
   assert.equal(m.total, byChannelTotal);
   assert.equal(m.rows.reduce((t, r) => t + r.n, 0), byChannelTotal, 'every counted item is in exactly one tier row');
   const row = (k) => m.rows.find((r) => r.key === k);
-  assert.deepEqual(row('workshops_residential').by, { email: 1, facebook: 1, instagram: 1, instagram_story: 0, linkedin: 0, gbp: 1, youtube: 0 });
+  assert.deepEqual(row('workshops_residential').by, { email: 1, facebook: 1, instagram: 1, instagram_story: 0, linkedin: 0, gbp: 0, youtube: 0, pinterest: 0 });
   assert.deepEqual([row('none').n, row('gift_vouchers').n, row('gift_vouchers').drafts.length], [4, 1, 2], 'YouTube-only post (FB + IG), the untagged email and the Short; gift draft FB + IG in the hover only');
   assert.ok(!m.rows.some((r) => r.items.some((i) => i.ref === 'send|theme|sent')), 'sent emails never counted');
   const targeted = m.rows.filter((r) => r.target_pct != null);
@@ -182,6 +182,18 @@ test('tile HTML: A rows = B row totals; amber 0 cells; gift footnote from the st
   assert.match(html, /<span class="mksv-flag under" data-mksv-flag="under">under-promoted<\/span>/);
   assert.match(html, />Next 12 weeks: what we're promoting, by service<|>Next 12 weeks: what we&#39;re promoting, by service</);
   assert.match(html, />Service × channel coverage</);
+  assert.match(html, /<th>Pin<\/th>/);
+  assert.match(html, />Pinterest</);
+  assert.match(win.mkServiceMixStyle, /\.mksv \.pi \{ background: #818cf8; \}/);
+});
+
+test('a new channel in mkChannels.ROWS never throws; unknown keys use a non-red bar class', () => {
+  const win = load();
+  win.mkChannels.ROWS = [...win.mkChannels.ROWS, ['new_channel', 'New channel']];
+  const html = win.mkServiceMixTilesHtml(summary(), board, TODAY);
+  assert.match(html, />New channel</);
+  assert.match(html, /<th>new_channel<\/th>/);
+  assert.match(win.mkServiceMixStyle, /\.mksv \.xx \{ background: #64748b; \}/);
 });
 
 test('clicks: a row or a cell filters the schedule to exactly those items', () => {
@@ -191,7 +203,7 @@ test('clicks: a row or a cell filters the schedule to exactly those items', () =
   assert.equal(win.mkServiceMixOpen('cell:workshops_residential:facebook'), true);
   assert.equal(win.mkServiceMixOpen('row:nope'), false);
   assert.deepEqual(plain(win.calls), [
-    { refs: [GBP_STEP, 'gpt-fb-1', EMAIL_STEP].sort(), label: 'Workshops (Residential)' },
+    { refs: ['gpt-fb-1', EMAIL_STEP].sort(), label: 'Workshops (Residential)' },
     { refs: ['gpt-fb-1'], label: 'Workshops (Residential) · FB' }
   ]);
 });
@@ -247,7 +259,7 @@ test('item 3: under-promoted is inclusive at the stored ratio (9% vs 18% = 0.50�
   assert.equal(S.flagOf({ key: 'x', n: 0, promo_pct: 0, target_pct: 18 }, th), 'gap');
   assert.equal(S.compareLine({ promo_pct: 9, target_pct: 18 }, th), '\n9% of promotion vs 18% of target = 0.50× · under-promoted at ≤ 0.5×, well covered above 1.5×, in line between (stored setting)');
   const html = load().mkServiceMixTilesHtml(summary(), board, TODAY);
-  assert.match(html, /data-mksv-row="workshops_nonres" title="Workshops \(Non-Res\): 1 item[^"]*\n13% of promotion vs 31% of target = 0\.42× · under-promoted at ≤ 0\.5×/);
+  assert.match(html, /data-mksv-row="workshops_nonres" title="Workshops \(Non-Res\): 1 item[^"]*\n14% of promotion vs 31% of target = 0\.45× · under-promoted at ≤ 0\.5×/);
   assert.match(html, /under-promoted = % of promotion at or below 0\.5× the % of target \(half or less\)/);
 });
 
@@ -305,9 +317,9 @@ test('grid: Other / not service-specific row in both tiles; Total column and row
   assert.equal(Number(html.match(/data-mksv-grand="(\d+)"/)[1]), grand);
   assert.equal(Number(html.match(/data-mksv-total="(\d+)"/)[1]), grand, 'tile 6c Total row');
   assert.equal((html.match(/data-mksv-check="off"/g) || []).length, 0, 'no ⚠');
-  assert.equal((html.match(/data-mksv-check="ok"/g) || []).length, 7 + 1 + 1, '✓ per channel, the grand total, tile 6c total');
+  assert.equal((html.match(/data-mksv-check="ok"/g) || []).length, 8 + 1 + 1, '✓ per channel, the grand total, tile 6c total');
   assert.match(html, /id="mk-service-b"[\s\S]*data-mksv-row="none"><td class="left mksv-m">Other \/ not service-specific<\/td>/);
-  assert.match(html, /data-mksv-rowtotal="workshops_residential">4</);
+  assert.match(html, /data-mksv-rowtotal="workshops_residential">3</);
   assert.doesNotMatch(html, /not service-specific \(tile A\)/, 'no footnote-only items');
 });
 

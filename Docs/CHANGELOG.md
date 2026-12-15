@@ -2,6 +2,14 @@
 
 All notable changes to the AI GEO Audit Dashboard project will be documented in this file.
 
+## [2026-12-15] - Service-mix tiles include Pinterest; unknown channels never crash (Q1310)
+
+**Problem:** Tile 6c/6d `barHtml` read `CH[k][1]` for every channel on the by-channel tile. Pinterest was in `mkChannels.ROWS` but not in `CH`, so a Sam-reel Pin in the next 12 weeks threw and left 6b Next, 6c and 6d on Loading….
+
+**Change:** Channel order comes from `mkChannels.ROWS`. Pinterest is `Pin` / class `pi` (indigo `#818cf8`, not warning red/orange). Unknown keys use class `xx` and never throw.
+
+**Tests:** `test/marketing-service-mix.test.js`.
+
 ## [2026-12-14] - Sam reel sync reads the live Drive plan on Alan's PC (Q2230)
 
 **Problem:** Vercel Sync imported the committed `data/sam-reels` copy, so S01 landed on Christmas Day and later reels sat one slot early. GPT already used the live Drive xlsx. A re-commit after every plan edit is a memory burden.
