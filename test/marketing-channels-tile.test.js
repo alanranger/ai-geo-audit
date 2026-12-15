@@ -120,6 +120,23 @@ test('each row counts its own channel\'s posts in today + 84 days (placements, n
   assert.ok(mix.superseded.some((x) => x.key === 'gpt-fbig-11-25-old'), 'fixture: the replaced step is superseded');
 });
 
+test('YouTube Shorts counts sam-reel youtube_short placements; content Shorts stay; a reel is not counted twice', () => {
+  const extra = {
+    ...board,
+    content: [...board.content, { asset_key: 'video|sam-reel|N01', format: 'short_video', release_at: '2026-12-18T18:00:00Z', status: st('scheduled') }],
+    placements: [
+      ...board.placements,
+      { step_key: 'sam-reel|N01', placement: 'youtube_short', planned_at: '2026-12-18T18:00:00Z', status: st('scheduled'), stage: 'scheduled' },
+      { step_key: 'sam-reel|E01', placement: 'youtube_short', planned_at: '2026-12-15T18:00:00Z', status: st('published'), stage: 'published' },
+      { step_key: 'sam-reel|X01', placement: 'youtube_short', planned_at: '2026-12-18T18:00:00Z', status: st('scheduled'), stage: 'cancelled' }
+    ]
+  };
+  const yt = plain(load().mkChannels.build(withGbp(), extra, TODAY)).rows.find((r) => r.key === 'youtube');
+  assert.deepEqual([yt.sched, yt.sent, yt.next], [3, 1, '2026-11-17'], 'content a+b plus N01 scheduled; E01 published; cancelled dropped');
+  assert.equal(yt.items.filter((i) => String(i.ref || i.key).includes('sam-reel|N01')).length, 1);
+  assert.ok(!yt.items.some((i) => String(i.key).startsWith('video|sam-reel|')));
+});
+
 test('a LocalViking schedule counts once as scheduled, never as a draft', () => {
   const viking = step('gpt-localviking-abc', '2026-11-20', 'Google Business - LocalViking', 'SCHEDULED GBP: Editing', { manual: true });
   const campaign = { weeks: [{ week: '2026-11-16', steps: [gbpStep, viking] }], carried: { future: [], late: [], older: [] }, campaigns: [] };

@@ -2,6 +2,14 @@
 
 All notable changes to the AI GEO Audit Dashboard project will be documented in this file.
 
+## [2026-12-15] - YouTube Shorts row counts Sam-reel youtube_short placements (Q1525)
+
+**Problem:** Tile 6b YouTube Shorts only read `board.content` short_video rows and skipped `video|sam-reel|`, so booked Sam-reel YouTube Shorts never appeared (Sched 1, Next 15 Dec). Facebook / Instagram / Pinterest already used `placementRow()`.
+
+**Change:** The YouTube row still counts non-Sam content Shorts, and also `youtube_short` placements with the same bucket / cancelled / window rules as the other social rows. A reel is counted once.
+
+**Tests:** `test/marketing-channels-tile.test.js`.
+
 ## [2026-12-15] - Service-mix tiles include Pinterest; unknown channels never crash (Q1310)
 
 **Problem:** Tile 6c/6d `barHtml` read `CH[k][1]` for every channel on the by-channel tile. Pinterest was in `mkChannels.ROWS` but not in `CH`, so a Sam-reel Pin in the next 12 weeks threw and left 6b Next, 6c and 6d on Loading….
