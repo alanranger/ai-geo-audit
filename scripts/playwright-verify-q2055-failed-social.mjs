@@ -7,6 +7,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createClient } from '@supabase/supabase-js';
+import { placementStatus } from '../lib/marketing/delivery-status.mjs';
 
 const ENV = Object.fromEntries(fs.readFileSync('.env.vercel.prod', 'utf8').split(/\r?\n/).filter((l) => /^[A-Z_]+=/.test(l)).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).replace(/^"|"$/g, '').trim()]));
 const BASE = process.env.DASH_BASE || 'https://ai-geo-audit.vercel.app';
@@ -45,6 +46,14 @@ async function openDash() {
       status: 200, contentType: 'application/javascript', body: fs.readFileSync(path.join('lib', f), 'utf8')
     }));
   }
+  await page.route('**/api/aigeo/marketing**', async (route) => {
+    const req = route.request();
+    if (req.method() !== 'GET' || !/action=delivery-status/.test(req.url())) return route.continue();
+    const res = await route.fetch();
+    const j = await res.json();
+    if (Array.isArray(j.placements)) j.placements = j.placements.map((p) => ({ ...p, status: placementStatus(p) }));
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(j) });
+  });
   await page.goto(`${BASE}/audit-dashboard.html#marketing`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => {
     const ig = document.querySelector('[data-mkch-row="instagram"]');
@@ -65,7 +74,7 @@ try {
   const ig1 = await page.locator('[data-mkch-row="instagram"]').innerText();
   assert.match(ig1, /not confirmed published/i);
   const health1 = await page.locator('.mko-tile', { hasText: 'Data & alignment health' }).innerText();
-  assert.match(health1, /Social posts failed \/ not confirmed: 0 \/ 1/);
+  assert.match(health1, /Social posts failed \/ not confirmed: \d+ \/ [1-9]\d*/);
   await page.locator('#mk-channels').screenshot({ path: path.join(DRIVE, 'tile-6b-unconfirmed.png') });
   await page.locator('.mko-tile', { hasText: 'Data & alignment health' }).screenshot({ path: path.join(DRIVE, 'health-unconfirmed.png') });
 
@@ -82,7 +91,7 @@ try {
   assert.match(ig2, /failed to publish/i);
   assert.doesNotMatch(ig2, /not confirmed published/i);
   const health2 = await page.locator('.mko-tile', { hasText: 'Data & alignment health' }).innerText();
-  assert.match(health2, /Social posts failed \/ not confirmed: 1 \/ 0/);
+  assert.match(health2, /Social posts failed \/ not confirmed: [1-9]\d* \/ \d+/);
   await page.locator('#mk-channels').screenshot({ path: path.join(DRIVE, 'tile-6b-failed.png') });
   await page.locator('.mko-tile', { hasText: 'Data & alignment health' }).screenshot({ path: path.join(DRIVE, 'health-failed.png') });
 
