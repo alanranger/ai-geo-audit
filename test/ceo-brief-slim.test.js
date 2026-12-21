@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { renderCeoWeeklyHtml } from '../lib/ceo-weekly/email.js';
+import { countLabel } from '../lib/ceo-weekly/shared.js';
 import {
   likeForLikeWindows, sumAiSessions, categoryGaps, voucherSeasonLive, isFirstMonday,
   academyHeadlineCounts, assessSalesHold, SHEET_MAX_AGE_DAYS, fillHeader, strategyPace,
@@ -36,9 +37,56 @@ test('category gaps drop transfers and under-£100, worst first', () => {
   assert.equal(rows[0].gap, -600);
 });
 
+test('countLabel uses singular when count is 1', () => {
+  assert.equal(countLabel(1, 'post', 'posts'), '1 post');
+  assert.equal(countLabel(2, 'post', 'posts'), '2 posts');
+  assert.equal(countLabel(1, 'unsubscribe', 'unsubscribes'), '1 unsubscribe');
+});
+
+test('slim email renders singular count labels (1 sale, 1 post)', () => {
+  const html = renderCeoWeeklyHtml({
+    generated_at: '2026-12-28T09:00:00Z',
+    week_start: '2026-12-28',
+    sales_tab: { available: true, month: 12, mtd: 100, month_target: 5000, categories: [] },
+    week_sales: { count: 1, total: 149, items: [{ label: 'Test', amount: 149 }] },
+    slim: { asOfYmd: '2026-12-28' },
+    marketing_week: {
+      visits: { total: 1, by: { tiktok: 1 } },
+      prevVisits: { total: 0, by: {} },
+      sales: { count: 1, total: 149, mktCount: 1, mktGbp: 149, bySrc: { Stripe: { n: 1, gbp: 149 } }, byCh: {} },
+      plan: { published: 1, planned: 1, cancelled: 0, failed: 0 },
+      posts: [], places: [], daily: [], emails: [], yt: [],
+      week: { from: '2026-12-21', to: '2026-12-27', prevFrom: '2026-12-14', prevTo: '2026-12-20' }
+    }
+  });
+  assert.match(html, /1 sale/);
+  assert.doesNotMatch(html, /1 sales/);
+  assert.doesNotMatch(html, /Gift voucher push/);
+  assert.match(html, /5 · December by category/);
+});
+
+test('category section heading follows sales_tab month (January)', () => {
+  const html = renderCeoWeeklyHtml({
+    generated_at: '2027-01-05T09:00:00Z',
+    sales_tab: { available: true, month: 1, categories: [] },
+    slim: { asOfYmd: '2027-01-05' }
+  });
+  assert.match(html, /5 · January by category/);
+});
+
+test('gift voucher block is off on 28 Dec when as-of is slim.asOfYmd (not wall clock)', () => {
+  const html = renderCeoWeeklyHtml({
+    generated_at: '2026-12-21T18:00:00Z',
+    slim: { asOfYmd: '2026-12-28', voucher: { thisSeason: 1, lastSeason: 1 } },
+    sales_tab: { available: true, month: 12, categories: [] }
+  });
+  assert.doesNotMatch(html, /Gift voucher push/);
+});
+
 test('gift voucher block is off after 24 Dec; first Monday is day 1–7', () => {
   assert.equal(voucherSeasonLive('2026-12-21'), true);
   assert.equal(voucherSeasonLive('2026-12-25'), false);
+  assert.equal(voucherSeasonLive('2026-12-28'), false);
   assert.equal(isFirstMonday('2026-12-07'), true);
   assert.equal(isFirstMonday('2026-12-21'), false);
 });
