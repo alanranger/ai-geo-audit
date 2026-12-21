@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { renderCeoWeeklyHtml } from '../lib/ceo-weekly/email.js';
 import {
   likeForLikeWindows, sumAiSessions, categoryGaps, voucherSeasonLive, isFirstMonday,
-  academyHeadlineCounts, assessSalesHold, SHEET_MAX_AGE_DAYS
+  academyHeadlineCounts, assessSalesHold, SHEET_MAX_AGE_DAYS, fillHeader, strategyPace
 } from '../lib/ceo-weekly/slim-data.js';
+import { isRefundedAttendee } from '../lib/ceo-weekly/pipeline.js';
 import { weekSalesSummary } from '../lib/ceo-weekly/front-page.js';
 
 test('like-for-like AI windows: 1–20 Dec vs 1–20 Nov from as-of 21 Dec', () => {
@@ -65,6 +66,31 @@ test('hold is only sales/bookings: sheet > 8 days or revenue_sync fail', () => {
     steps: [{ key: 'revenue_sync', ok: true }], csvSyncOk: true, bookingsSourceOk: true
   });
   assert.ok(stale.failures.some((f) => f.id === 'booking_sheet_age'));
+});
+
+test('places to fill counts only events that already have bookings', () => {
+  const rows = [
+    { booked: 2, cap: 6, taken: 200 },
+    { booked: 0, cap: 4, taken: 0 },
+    { booked: 1, cap: 3, taken: 50 }
+  ];
+  const h = fillHeader(rows);
+  assert.equal(h.places, 4 + 2);
+  assert.equal(h.bookedEvents, 2);
+});
+
+test('strategy section 6 uses the 11 roadmap KPIs not the F-scorecard rows', () => {
+  const kpis = [
+    { status: 'ok' }, { status: 'watch' }, { status: 'needs_plans' }, { status: 'n/a' }
+  ];
+  const big = Array.from({ length: 10 }, () => ({ status: 'watch' }));
+  assert.deepEqual(strategyPace({ kpis }), { on: 1, off: 1, early: 2, overdue: 0 });
+  assert.equal(strategyPace({ kpi_scorecard: big }).off, 10);
+});
+
+test('refunded workshop attendee is excluded from pipeline matches', () => {
+  assert.equal(isRefundedAttendee({ client_name: 'Ann', source: 'Refunded' }), true);
+  assert.equal(isRefundedAttendee({ client_name: 'Bob', source: 'Stripe' }), false);
 });
 
 test('week sales list keeps the event date on the line', () => {
