@@ -112,7 +112,15 @@ test('slim email is one column with 7 sections and no v7 headline strip', () => 
     academy_front: { conv_mtd: 0 },
     week_sales: { count: 1, total: 149, items: [{ label: 'Beginners course', amount: 149, date: '11 Jan' }] },
     slim: { asOfYmd: '2026-12-21', ai_visits: { cur: 105, prev: 112, pct: (105 - 112) / 112, bookings: 0 }, voucher: { thisSeason: 400, lastSeason: 900 } },
-    strategy: { kpi_scorecard: [{ status: 'ok' }, { status: 'below' }, { status: 'n/a' }], overdue_actions: [] },
+    acquisition: { gsc_clicks: { value: 100 } },
+    rankings: { page1: 61, tracked: 94, avg_position: 7.5 },
+    marketing_week: {
+      visits: { total: 10, by: { instagram: 5 } },
+      prevVisits: { total: 8, by: {} },
+      sales: { count: 1, total: 149, mktCount: 0, mktGbp: 0, bySrc: { Stripe: { n: 1, gbp: 149 } } },
+      plan: { published: 1, planned: 1, cancelled: 0, failed: 0 },
+      posts: [], daily: [], emails: [], yt: [], week: { from: '2026-12-14', to: '2026-12-20' }
+    },
     section_g: { booking_sheet_uploaded: '2026-12-16T10:00:00Z' },
     brief_gate: { held: false, failures: [] }
   });
@@ -122,8 +130,8 @@ test('slim email is one column with 7 sections and no v7 headline strip', () => 
   assert.match(html, /3 · Gift voucher push/);
   assert.match(html, /4 · Events and places to fill, next 90 days/);
   assert.match(html, /5 · December by category/);
-  assert.match(html, /6 · Strategy/);
-  assert.match(html, /7 · SEO &amp; AI summary/);
+  assert.match(html, /6 · SEO &amp; AI/);
+  assert.match(html, /7 · Marketing &amp; social · this week/);
   assert.match(html, /Beginners course · 11 Jan/);
   assert.match(html, /ChatGPT ads not counted/);
   assert.match(html, /All data fresh/);
@@ -132,8 +140,9 @@ test('slim email is one column with 7 sections and no v7 headline strip', () => 
   assert.match(html, />Left</);
   assert.match(html, /width:50%/);
   assert.doesNotMatch(html, /width="600"/);
-  assert.doesNotMatch(html, /background:#fdecec/);
   assert.doesNotMatch(html, /border-top:4px solid/);
+  assert.doesNotMatch(html, /6 · Strategy/);
+  assert.doesNotMatch(html, /7 · SEO &amp; AI summary/);
   assert.doesNotMatch(html, /GP, 3-month average/);
   assert.doesNotMatch(html, /Money signals/);
   assert.doesNotMatch(html, /5 · System health/);
