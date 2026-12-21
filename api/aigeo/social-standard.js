@@ -3,6 +3,7 @@
  *  GET  ?view=all            event facts records (joined live, never copied), facts check, social placements (with
  *                            short-lived preview URLs for rendered assets) and the Facebook caption-link quota. Read-only.
  *  POST { action: 'render-request', step_key, event_id }
+ *  POST { action: 'tag-placement-event', step_key, placement, event_id?, event_key?, via? }
  *                            queues a render on Alan's PC (marketing_collector_runs kind 'social-render'); the progress
  *                            window polls GET /api/aigeo/marketing?action=run. The PC job (scripts/social-render/
  *                            render-job.mjs --jobs) renders feed / Story / LinkedIn PNGs and stores them per placement.
@@ -10,6 +11,7 @@
  */
 import { createClient } from '@supabase/supabase-js';
 import { requireAdminKeyOnly } from '../../lib/api/requireAdminKeyOnly.js';
+import { tagPlacementEvent } from '../../lib/marketing/placement-event.mjs';
 import { socialStandardView } from '../../lib/social-standard/facts.mjs';
 import { checkUrls, markersIn, urlsInCaption } from '../../lib/social-standard/caption.mjs';
 import { loadSquarespaceEventFeeds } from '../../lib/squarespace-events-feed.mjs';
@@ -64,6 +66,10 @@ export default async function handler(req, res) {
     res.setHeader('Cache-Control', 'no-store');
     if (req.method === 'GET') return send(res, 200, { ok: true, ...(await view(sb, propertyUrl)) });
     if (req.method === 'POST' && req.body?.action === 'render-request') return send(res, 200, { ok: true, ...(await renderRequest(sb, req.body, propertyUrl)) });
+    if (req.method === 'POST' && req.body?.action === 'tag-placement-event') {
+      const by = /chatgpt/i.test(String(req.body?.via || '')) ? 'ChatGPT' : 'Alan (dashboard, admin key)';
+      return send(res, 200, { ok: true, ...(await tagPlacementEvent(sb, propertyUrl, req.body, by)) });
+    }
     res.setHeader('Allow', 'GET, POST');
     return send(res, 405, { ok: false, error: 'Method not allowed' });
   } catch (e) {

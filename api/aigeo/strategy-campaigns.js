@@ -16,6 +16,7 @@ import { requireAdminKeyOnly } from '../../lib/api/requireAdminKeyOnly.js';
 import { SIDE_STAGES, STAGES, freezeSentAudience, slug } from '../../lib/strategy-campaigns.mjs';
 import { loadGbpStatus } from '../../lib/strategy-gbp.mjs';
 import { enqueueForCampaignRecord } from '../../lib/marketing/collect-queue.mjs';
+import { eventKeysOf } from '../../lib/marketing/placement-event.mjs';
 
 const DEFAULT_PROPERTY = 'https://www.alanranger.com';
 const SET_BY = 'Alan (dashboard, admin key)';
@@ -64,11 +65,12 @@ export function stageRow(b, propertyUrl, now) {
   if (!/^(email|event|theme)\|/.test(key) || key.length > 300) throw new Error('campaign_key must start email| / event| / theme|');
   if (!KINDS.includes(b?.kind)) throw new Error(`kind must be one of ${KINDS.join(', ')}`);
   if (![...STAGES, ...SIDE_STAGES].includes(b?.stage)) throw new Error('unknown stage');
+  const evKeys = eventKeysOf(b);
   return {
     property_url: propertyUrl, campaign_key: key, kind: b.kind, title: text(b.title, 200) || key,
     event_key: text(b.event_key, 250), window_start: dateOrNull(b.window_start, 'window_start'), window_end: dateOrNull(b.window_end, 'window_end'),
     categories: categories(b.categories), stage: b.stage, set_by: SET_BY, updated_at: now,
-    ...(Array.isArray(b.event_keys) ? { event_keys: b.event_keys.map((k) => String(k).slice(0, 250)).slice(0, 60) } : {}),
+    ...(evKeys.length ? { event_keys: evKeys } : {}),
     ...(b.stage === 'measured' && b.results && typeof b.results === 'object' ? { results_snapshot: { ...b.results, frozen_at: now } } : {})
   };
 }
@@ -98,8 +100,13 @@ async function linkSend(supabase, b, propertyUrl, now) {
   const { data: camp, error } = await supabase.from('sqs_email_campaigns').select('email_id, sent_on, subject').eq('email_id', String(b?.sqs_email_id || '')).maybeSingle();
   if (error) throw new Error(error.message);
   if (!camp) throw new Error('that Squarespace campaign is not in the collected reports');
-  const { data: prev } = await supabase.from('strategy_campaigns').select('campaign_key').eq('property_url', propertyUrl).eq('campaign_key', key).maybeSingle();
-  const evidence = { sqs_email_id: camp.email_id, sent_on: String(camp.sent_on).slice(0, 10), updated_at: now };
+  const { data: prev } = await supabase.from('strategy_campaigns').select('campaign_key, event_keys').eq('property_url', propertyUrl).eq('campaign_key', key).maybeSingle();
+  const keys = Array.isArray(b.event_keys) ? b.event_keys.map((k) => String(k).slice(0, 250)).slice(0, 60)
+    : (prev?.event_keys?.length ? prev.event_keys : null);
+  const evidence = {
+    sqs_email_id: camp.email_id, sent_on: String(camp.sent_on).slice(0, 10), updated_at: now,
+    ...(keys?.length ? { event_keys: keys } : {})
+  };
   const write = prev
     ? supabase.from('strategy_campaigns').update(evidence).eq('property_url', propertyUrl).eq('campaign_key', key)
     : supabase.from('strategy_campaigns').insert({ ...stageRow({ ...b, stage: 'sent' }, propertyUrl, now), ...evidence, stage_history: [{ stage: 'sent', at: now, by: SET_BY, note: `send evidence linked: ${String(camp.subject || '').slice(0, 80)}` }] });
