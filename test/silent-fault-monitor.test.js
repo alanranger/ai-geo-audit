@@ -8,7 +8,7 @@ import { buildPlan, pageTypeOf, policyFor, rotationSlot } from '../lib/fault-mon
 import { questionLabels, parseJsonLd } from '../lib/fault-monitor/text.js';
 import { renderSilentFaultsLine } from '../lib/fault-monitor/brief.js';
 import { urlsFromCsv } from '../lib/fault-monitor/sync-check.js';
-import { filterNotPublishedToCsv01, slugOfNotPublished } from '../lib/fault-monitor/site-checks.js';
+import { consoleErrorFindings, filterNotPublishedToCsv01, slugOfNotPublished } from '../lib/fault-monitor/site-checks.js';
 import { buildRow } from '../api/aigeo/tool-run-report.js';
 import { faultKey } from '../lib/fault-monitor/store.js';
 import { waitForExpectedBlocks } from '../lib/fault-monitor/renderer.js';
@@ -269,6 +269,16 @@ test('D2 ignores NOT published slugs that have left CSV 01', () => {
     ['still-a-post']
   );
   assert.equal(slugOfNotPublished('https://www.alanranger.com/blog-on-photography/lee-filter-15-percent-off/'), 'lee-filter-15-percent-off');
+});
+
+test('C3 skips weekly_carry flag in site_errors', () => {
+  const rows = consoleErrorFindings({
+    weekly_carry: true,
+    'TypeError: boom': ['https://www.alanranger.com/a', 'https://www.alanranger.com/b']
+  });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].check, 'C3');
+  assert.equal(rows[0].detail.page_count, 2);
 });
 
 test('D5 source CSV parsing reads the URL column and normalises', () => {

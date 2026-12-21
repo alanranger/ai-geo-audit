@@ -6,9 +6,9 @@ All notable changes to the AI GEO Audit Dashboard project will be documented in 
 
 **Problem:** Q1825 `enqueueMondayChain` fetched `/api/cron/ceo-weekly-full-refresh` from inside the running function (`waitUntil`). Vercel stacked `iad1` hops and returned **508 INFINITE_LOOP_DETECTED** in ~20ms. 21 Dec: `schema_qa`, `trad_seo_render`, `trad_seo_broken_links` never ran; ranking `gap_fill` retries 508’d; sense-check held the brief.
 
-**Change:** The Monday cron is the only stepper (now every minute UTC on Mondays). Continue / retry persist state and return; the next top-level tick resumes. Successful steps are skipped on resume so a held week can retry only the failures. Sense-check / hold / brief text unchanged.
+**Change:** The Monday cron is the only stepper (now every minute UTC on Mondays). Continue / retry persist state and return; the next top-level tick resumes. Successful steps are skipped on resume so a held week can retry only the failures. Sense-check / hold / brief text unchanged. `consoleErrorFindings` ignores non-array `site_errors` values so the Q1825 `weekly_carry: true` flag no longer throws `urls.slice is not a function` at the end of ①.
 
-**Tests:** `test/monday-coverage.test.js`
+**Tests:** `test/monday-coverage.test.js`, `test/silent-fault-monitor.test.js`
 
 ## [2026-12-15] - Detect social posts that failed or were never confirmed published (Q2055)
 
