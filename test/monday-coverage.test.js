@@ -5,9 +5,10 @@ import {
   shouldCarryForwardRender,
   selectGscInspectUrls,
   shouldEnqueueChain,
+  stepAlreadyOk,
   tickLockBusy
 } from '../lib/ceo-weekly/monday-coverage.js';
-import { mondayChainUrl } from '../lib/ceo-weekly/monday-chain.js';
+import { enqueueMondayChain, mondayChainUrl } from '../lib/ceo-weekly/monday-chain.js';
 
 test('first week of the month is the full sweep', () => {
   assert.equal(isMonthlyFullSweep('2026-12-07'), true);
@@ -43,11 +44,28 @@ test('GSC weekly inspects money, failures, stale, and missing; monthly takes all
   assert.equal(selectGscInspectUrls(urls, cache, { fullSweep: true, nowMs, pageTypeOf }).length, 4);
 });
 
-test('chain when a tick has more work', () => {
-  assert.equal(shouldEnqueueChain({ ok: true, done: false }), true);
-  assert.equal(shouldEnqueueChain({ ok: true, done: true }), false);
-  assert.equal(shouldEnqueueChain({ ok: false, done: false }), false);
+test('never self-fetch the Monday cron (Vercel 508)', async () => {
+  assert.equal(shouldEnqueueChain({ ok: true, done: false }), false);
   assert.equal(mondayChainUrl('https://x/'), 'https://x/api/cron/ceo-weekly-full-refresh');
+  let fetches = 0;
+  const prev = globalThis.fetch;
+  globalThis.fetch = async () => {
+    fetches += 1;
+    return { ok: true };
+  };
+  try {
+    await enqueueMondayChain({ base: 'https://x', headers: {} });
+  } finally {
+    globalThis.fetch = prev;
+  }
+  assert.equal(fetches, 0);
+});
+
+test('already-ok steps are skipped on resume', () => {
+  const progress = { steps: [{ key: 'audit_scan', ok: true }, { key: 'schema_qa', ok: false }] };
+  assert.equal(stepAlreadyOk(progress, 'audit_scan'), true);
+  assert.equal(stepAlreadyOk(progress, 'schema_qa'), false);
+  assert.equal(stepAlreadyOk(progress, 'ranking_ai'), false);
 });
 
 test('tick lock blocks overlap then expires', () => {

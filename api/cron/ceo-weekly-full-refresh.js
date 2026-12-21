@@ -8,7 +8,7 @@
  *  - checkpoints progress after every paid batch (no re-buy on timeout)
  *  - hard-aborts Ranking after ~4.5h wall or too many continue ticks
  *
- * Schedule: every 2 min Monday UTC (was 15m — too much idle between ticks).
+ * Schedule: every minute Monday UTC. Must not HTTP this same route (Vercel 508).
  */
 export const config = { runtime: 'nodejs', maxDuration: 300 };
 
@@ -37,8 +37,7 @@ import {
   staleBannerText,
   staleStepKeys
 } from '../../lib/ceo-weekly/monday-resilience.js';
-import { shouldEnqueueChain, tickLockBusy } from '../../lib/ceo-weekly/monday-coverage.js';
-import { enqueueMondayChain } from '../../lib/ceo-weekly/monday-chain.js';
+import { stepAlreadyOk, tickLockBusy } from '../../lib/ceo-weekly/monday-coverage.js';
 
 const FLAG_KEY = 'ceo_monday_full_refresh';
 
@@ -226,6 +225,10 @@ export default async function handler(req, res) {
 
     while (progress.step_index < allSteps.length && ran < maxPerTick) {
       const step = allSteps[progress.step_index];
+      if (stepAlreadyOk(progress, step.key)) {
+        progress.step_index += 1;
+        continue;
+      }
       if (ran > 0 && !step.light) break;
 
       let result;
@@ -305,7 +308,6 @@ export default async function handler(req, res) {
         markRetry(progress, step.key);
         progress.tick_lock = null;
         await saveState(sb, { state: 'running', last_details: progress, last_error: null });
-        await enqueueMondayChain({ base, headers });
         return sendJson(res, 200, {
           ok: true,
           status: 'retry',
@@ -357,7 +359,6 @@ export default async function handler(req, res) {
         progress.multi_ticks = (progress.multi_ticks || 0) + 1;
         progress.tick_lock = null;
         await saveState(sb, { state: 'running', last_details: progress, last_error: null });
-        if (shouldEnqueueChain(result)) await enqueueMondayChain({ base, headers });
         return sendJson(res, 200, {
           ok: true,
           status: 'continue',
@@ -406,7 +407,6 @@ export default async function handler(req, res) {
 
     if (!done) {
       await saveState(sb, { state: 'running', last_details: progress, last_error: null });
-      await enqueueMondayChain({ base, headers });
     }
     return sendJson(res, 200, {
       ok: true,
