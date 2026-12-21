@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { renderCeoWeeklyHtml } from '../lib/ceo-weekly/email.js';
 import {
   likeForLikeWindows, sumAiSessions, categoryGaps, voucherSeasonLive, isFirstMonday,
-  academyHeadlineCounts, assessSalesHold, SHEET_MAX_AGE_DAYS, fillHeader, strategyPace
+  academyHeadlineCounts, assessSalesHold, SHEET_MAX_AGE_DAYS, fillHeader, strategyPace,
+  shortEventName, matchSaleDate, overduePhrase
 } from '../lib/ceo-weekly/slim-data.js';
 import { isRefundedAttendee } from '../lib/ceo-weekly/pipeline.js';
 import { weekSalesSummary } from '../lib/ceo-weekly/front-page.js';
@@ -123,14 +124,51 @@ test('slim email is one column with 7 sections and no v7 headline strip', () => 
   assert.match(html, /5 · December by category/);
   assert.match(html, /6 · Strategy/);
   assert.match(html, /7 · SEO &amp; AI summary/);
-  assert.match(html, /Beginners course, 11 Jan/);
+  assert.match(html, /Beginners course · 11 Jan/);
   assert.match(html, /ChatGPT ads not counted/);
   assert.match(html, /All data fresh/);
-  assert.doesNotMatch(html, /width="25%"/);
+  assert.match(html, /background:#fff/);
+  assert.match(html, /width:100%;max-width:600px/);
+  assert.match(html, />Left</);
+  assert.match(html, /width:50%/);
+  assert.doesNotMatch(html, /width="600"/);
+  assert.doesNotMatch(html, /background:#fdecec/);
+  assert.doesNotMatch(html, /border-top:4px solid/);
   assert.doesNotMatch(html, /GP, 3-month average/);
   assert.doesNotMatch(html, /Money signals/);
   assert.doesNotMatch(html, /5 · System health/);
   assert.doesNotMatch(html, /how actions are chosen/);
   const late = renderCeoWeeklyHtml({ generated_at: '2026-12-26T12:00:00Z', slim: { asOfYmd: '2026-12-26' } });
   assert.doesNotMatch(late, /Gift voucher push/);
+});
+
+test('short event names strip workshop fluff and cap length', () => {
+  assert.equal(shortEventName('Chesterton Windmill Sunset Photo Workshop | January 2027'), 'Chesterton Sunset');
+  assert.equal(shortEventName('Suffolk Landscape Photography Workshop - Long Exposure residential'), 'Suffolk Long Exposure');
+  assert.equal(shortEventName('Landscape Photography Snowdonia Photography Workshop residential'), 'Snowdonia');
+  assert.equal(shortEventName('Lake Vyrnwy residential'), 'Lake Vyrnwy');
+  assert.equal(shortEventName('Beginners course (3 wks)'), 'Beginners course');
+});
+
+test('sale date matches pipeline when the txn label has no date', () => {
+  const rows = [
+    { name: 'Beginners course (3 wks)', date: '2027-01-11' },
+    { name: 'Chesterton Windmill Sunset Photo Workshop | January 2027', date: '2027-01-09' }
+  ];
+  assert.equal(matchSaleDate('3wk Camera Course', rows), '2027-01-11');
+  assert.equal(matchSaleDate('Chesterton', rows), '2027-01-09');
+  assert.equal(matchSaleDate('product shoot', rows), null);
+});
+
+test('overdue copy is singular for one action', () => {
+  assert.equal(overduePhrase(1), '1 quarter action overdue');
+  assert.equal(overduePhrase(2), '2 quarter actions overdue');
+});
+
+test('average position shows last week and worse when the number rose', () => {
+  const html = renderCeoWeeklyHtml({
+    rankings: { avg_position: 7.8, wow: { avg_position: { delta: 1.2 } }, page1: 61, tracked: 94 }
+  });
+  assert.match(html, /7\.8 \(was 6\.6\)/);
+  assert.match(html, /1\.2 worse/);
 });
