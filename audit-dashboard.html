@@ -98148,11 +98148,16 @@ Confidence: ${c}`;
       return Array.isArray(rows) ? rows.length : 0;
     }
 
+    function traditionalSeoQaPayloadUsable(body) {
+      if (!body || typeof body !== 'object') return false;
+      if (String(body.status || '').toLowerCase() === 'error') return false;
+      return traditionalSeoQaGateRowCount(body) > 0;
+    }
+
     function traditionalSeoQaPayloadNeedsSupabaseFallback(qaPayload, evaluatedUrlCount) {
       const n = traditionalSeoQaGateRowCount(qaPayload);
       const target = Math.max(0, traditionalSeoToNum(evaluatedUrlCount, 0));
-      const ok = qaPayload && String(qaPayload.status || '').toLowerCase() === 'ok';
-      if (!ok || n === 0) return true;
+      if (!traditionalSeoQaPayloadUsable(qaPayload)) return true;
       if (target <= 0) return false;
       if (n < target) return true;
       if (target >= 30 && n < Math.floor(target * 0.98)) return true;
@@ -98218,8 +98223,7 @@ Confidence: ${c}`;
         const snapMap = await fetchImplementationSnapshotsFromSupabase(candidates[i]);
         if (!snapMap || typeof snapMap !== 'object') continue;
         const payload = traditionalSeoChooseBestQaSnapshotPayload(snapMap.qa);
-        if (payload && String(payload.status || '').toLowerCase() === 'ok'
-            && traditionalSeoQaGateRowCount(payload) > 0) {
+        if (traditionalSeoQaPayloadUsable(payload)) {
           return payload;
         }
       }
@@ -98236,8 +98240,8 @@ Confidence: ${c}`;
         const g = Date.parse(String(body.meta?.generatedAt || body.generatedAt || ''));
         return Number.isFinite(g) ? g : 0;
       };
-      const localOk = localBody && String(localBody.status || '').toLowerCase() === 'ok';
-      const remoteOk = remoteBody && String(remoteBody.status || '').toLowerCase() === 'ok';
+      const localOk = traditionalSeoQaPayloadUsable(localBody);
+      const remoteOk = traditionalSeoQaPayloadUsable(remoteBody);
       const nL = rowsL.length;
       const nR = rowsR.length;
       const tL = freshMs(localBody);
@@ -98539,8 +98543,7 @@ Confidence: ${c}`;
       const remote = needRemote
         ? await traditionalSeoFetchQaPayloadFromSupabase(propertyUrl).catch(() => null)
         : null;
-      if (remote && String(remote.status || '').toLowerCase() === 'ok'
-          && traditionalSeoQaGateRowCount(remote) > 0) {
+      if (traditionalSeoQaPayloadUsable(remote)) {
         qa = traditionalSeoMergeSchemaQaBodies(qa, remote, propertyUrl);
       }
       if (qa && qa !== payloads.qa) {

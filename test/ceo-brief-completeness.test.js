@@ -43,6 +43,14 @@ test('content_extractability_sync short rows is ok:false', () => {
   footFor('content_extractability_sync', { rows: 10, expected: 460 });
 });
 
+test('content_extractability_sync eval cache older than audit is ok:false', () => {
+  const { foot } = footFor('content_extractability_sync', {
+    evalLastAt: '2026-12-11T14:42:00Z',
+    schemaAuditLastAt: '2026-12-21T16:15:00Z'
+  });
+  assert.match(foot.text, /evaluation cache older than schema audit/);
+});
+
 test('revenue_sync failed stripe is ok:false', () => {
   footFor('revenue_sync', { squarespace: { ok: true }, stripe: { ok: false } });
 });

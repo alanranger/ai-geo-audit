@@ -74,6 +74,16 @@ const deriveGeneratedAt = (payload) => {
   return null;
 };
 
+const stampQaPayloadStatus = (snapshotKey, payload) => {
+  if (snapshotKey !== 'qa' || !payload || typeof payload !== 'object') return payload;
+  if (String(payload.status || '').toLowerCase() === 'error') return payload;
+  const rows = payload?.data?.qaGate?.rows;
+  if (Array.isArray(rows) && rows.length && String(payload.status || '').toLowerCase() !== 'ok') {
+    return { ...payload, status: 'ok' };
+  }
+  return payload;
+};
+
 const toSnapshotMap = (rows) => {
   const grouped = {};
   (Array.isArray(rows) ? rows : []).forEach((row) => {
@@ -82,7 +92,7 @@ const toSnapshotMap = (rows) => {
     if (!SNAPSHOT_KEYS.has(key)) return;
     if (!grouped[key]) grouped[key] = {};
     grouped[key][mode] = {
-      payload: row?.payload || null,
+      payload: stampQaPayloadStatus(key, row?.payload || null),
       updatedAt: row?.updated_at || null,
       generatedAt: row?.generated_at || null
     };

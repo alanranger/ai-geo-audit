@@ -41,6 +41,29 @@ test('chooseBestQaSnapshotPayload prefers more rows over mode label', () => {
   assert.equal(chooseBestQaSnapshotPayload(snap).data.qaGate.rows.length, 460);
 });
 
+test('mergeSchemaQaBodies: null-status remote 460 beats local 260 (live snapshot shape)', () => {
+  const local = {
+    status: 'ok',
+    __cacheSavedAt: Date.now(),
+    data: {
+      qaGate: {
+        rows: Array.from({ length: 260 }, (_, i) => ({ url: `https://www.example.com/p-${i}`, status: 'pass' }))
+      }
+    }
+  };
+  const remote = {
+    data: {
+      qaGate: {
+        pagesChecked: 460,
+        rows: Array.from({ length: 460 }, (_, i) => ({ url: `https://www.example.com/p-${i}`, status: 'pass' }))
+      }
+    }
+  };
+  const merged = mergeSchemaQaBodies(local, remote, (u) => u);
+  assert.equal(merged.data.qaGate.rows.length, 460);
+  assert.equal(merged.status, 'ok');
+});
+
 test('qaPayloadNeedsSupabaseFallback when local row count below audit urls', () => {
   const qa = { status: 'ok', data: { qaGate: { rows: Array.from({ length: 260 }, () => ({})) } } };
   assert.equal(qaPayloadNeedsSupabaseFallback(qa, 460), true);

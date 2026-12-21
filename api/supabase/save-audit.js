@@ -298,11 +298,15 @@ async function upsertImplAuditQaSnapshot(supabaseUrl, supabaseKey, propertyUrl, 
   const qaGate = payload?.data?.qaGate;
   if (!qaGate || typeof qaGate !== 'object') return { saved: false, reason: 'no_qagate' };
 
+  const stamped = {
+    ...payload,
+    status: String(payload.status || '').toLowerCase() === 'error' ? payload.status : (payload.status || 'ok')
+  };
   const row = {
     property_url: String(propertyUrl).trim(),
     snapshot_key: 'qa',
-    mode: deriveQaMode(payload),
-    payload,
+    mode: deriveQaMode(stamped),
+    payload: stamped,
     generated_at: deriveQaGeneratedAtIso(payload),
     updated_at: new Date().toISOString()
   };

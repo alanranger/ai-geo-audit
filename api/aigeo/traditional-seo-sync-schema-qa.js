@@ -96,7 +96,7 @@ async function loadEvalCache(supabase, propertyUrl) {
   for (const key of propertyKeyCandidates(propertyUrl)) {
     const { data, error } = await supabase
       .from('traditional_seo_evaluation_cache')
-      .select('property_url,last_property_url,evaluation_rows')
+      .select('property_url,last_property_url,evaluation_rows,last_evaluation_at')
       .eq('property_url', key)
       .maybeSingle();
     if (error) throw error;
@@ -122,12 +122,15 @@ export default async function handler(req, res) {
     const qaRows = Array.isArray(qaSnap?.payload?.data?.qaGate?.rows)
       ? qaSnap.payload.data.qaGate.rows
       : [];
+    const qaUpdatedAt = qaSnap?.updated_at || qaSnap?.generated_at || null;
     if (!qaRows.length) {
       return sendJson(res, 200, {
         status: 'ok',
         propertyUrl,
         patched: 0,
         skipped: 'no_qa_rows',
+        qa_updated_at: qaUpdatedAt,
+        last_evaluation_at: null,
         meta: { generatedAt: new Date().toISOString() }
       });
     }
@@ -146,6 +149,8 @@ export default async function handler(req, res) {
         propertyUrl,
         patched: 0,
         skipped: 'no_evaluation_cache',
+        qa_updated_at: qaUpdatedAt,
+        last_evaluation_at: null,
         meta: { generatedAt: new Date().toISOString() }
       });
     }
@@ -169,12 +174,15 @@ export default async function handler(req, res) {
       return updated;
     });
 
+    const evalAt = cache.last_evaluation_at || null;
     if (!patched) {
       return sendJson(res, 200, {
         status: 'ok',
         propertyUrl: cache.property_url,
         patched: 0,
         qaRows: qaRows.length,
+        qa_updated_at: qaUpdatedAt,
+        last_evaluation_at: evalAt,
         meta: { generatedAt: new Date().toISOString() }
       });
     }
@@ -194,6 +202,8 @@ export default async function handler(req, res) {
       propertyUrl: cache.property_url,
       patched,
       qaRows: qaRows.length,
+      qa_updated_at: qaUpdatedAt,
+      last_evaluation_at: now,
       meta: { generatedAt: now }
     });
   } catch (error) {
