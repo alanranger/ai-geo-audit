@@ -93215,6 +93215,7 @@ Confidence: ${c}`;
           traditionalSeoTabLoadSet('table', 'running', 'Scoring from rendered snapshots…');
           await runTraditionalSeoEvaluation({ refreshAudit: false, refreshExtractability: false, skipBrokenLive: true, autoAfterRender: true });
         }
+        await traditionalSeoHealSchemaQaGateRowsIfSnapshotComplete();
         const hasRows = Array.isArray(TRADITIONAL_SEO_STATE.evaluationRows) && TRADITIONAL_SEO_STATE.evaluationRows.length;
         if (hasRows) {
           if (payload) await traditionalSeoHydrateSignalMapsFromSavedPayloads(payload);
@@ -98147,6 +98148,32 @@ Confidence: ${c}`;
       return Array.isArray(rows) ? rows.length : 0;
     }
 
+    function traditionalSeoQaPayloadNeedsSupabaseFallback(qaPayload, evaluatedUrlCount) {
+      const n = traditionalSeoQaGateRowCount(qaPayload);
+      const target = Math.max(0, traditionalSeoToNum(evaluatedUrlCount, 0));
+      const ok = qaPayload && String(qaPayload.status || '').toLowerCase() === 'ok';
+      if (!ok || n === 0) return true;
+      if (target <= 0) return false;
+      if (n < target) return true;
+      if (target >= 30 && n < Math.floor(target * 0.98)) return true;
+      return false;
+    }
+
+    function traditionalSeoChooseBestQaSnapshotPayload(snapMap) {
+      if (!snapMap || typeof snapMap !== 'object') return null;
+      let best = null;
+      let bestN = 0;
+      for (const mode of ['full', 'sample']) {
+        const payload = snapMap[mode]?.payload;
+        const n = traditionalSeoQaGateRowCount(payload);
+        if (payload && typeof payload === 'object' && n > bestN) {
+          best = payload;
+          bestN = n;
+        }
+      }
+      return best;
+    }
+
     function traditionalSeoNormalizePropertyUrlForSnapshots(raw) {
       const value = String(raw || '').trim();
       if (!value) return 'https://www.alanranger.com';
@@ -98190,7 +98217,7 @@ Confidence: ${c}`;
       for (let i = 0; i < candidates.length; i += 1) {
         const snapMap = await fetchImplementationSnapshotsFromSupabase(candidates[i]);
         if (!snapMap || typeof snapMap !== 'object') continue;
-        const payload = choosePreferredSupabaseSnapshot(snapMap.qa);
+        const payload = traditionalSeoChooseBestQaSnapshotPayload(snapMap.qa);
         if (payload && String(payload.status || '').toLowerCase() === 'ok'
             && traditionalSeoQaGateRowCount(payload) > 0) {
           return payload;
@@ -98206,31 +98233,49 @@ Confidence: ${c}`;
         if (!body || typeof body !== 'object') return 0;
         const c = Number(body.__cacheSavedAt || 0);
         if (Number.isFinite(c) && c > 0) return c;
-        const g = Date.parse(String(body.meta?.generatedAt || ''));
+        const g = Date.parse(String(body.meta?.generatedAt || body.generatedAt || ''));
         return Number.isFinite(g) ? g : 0;
       };
-      const tL = freshMs(localBody);
-      const tR = freshMs(remoteBody);
-      const preferLocal = tL >= tR;
-      const byKey = new Map();
-      const put = (row) => {
-        const k = traditionalSeoSignalMapKey(row?.url, propertyUrl);
-        if (!k) return;
-        byKey.set(k, row);
-      };
-      (preferLocal ? rowsR : rowsL).forEach(put);
-      (preferLocal ? rowsL : rowsR).forEach(put);
       const localOk = localBody && String(localBody.status || '').toLowerCase() === 'ok';
       const remoteOk = remoteBody && String(remoteBody.status || '').toLowerCase() === 'ok';
-      const base = preferLocal
-        ? (localOk ? localBody : remoteOk ? remoteBody : localBody || remoteBody)
-        : (remoteOk ? remoteBody : localOk ? localBody : localBody || remoteBody);
-      if (!base || typeof base !== 'object') {
-        return localBody || remoteBody || null;
+      const nL = rowsL.length;
+      const nR = rowsR.length;
+      const tL = freshMs(localBody);
+      const tR = freshMs(remoteBody);
+      const put = (row, byKey) => {
+        const k = traditionalSeoSignalMapKey(row?.url, propertyUrl);
+        if (k) byKey.set(k, row);
+      };
+      const cloneQa = (body) => ({
+        ...body,
+        status: 'ok',
+        data: {
+          ...(body.data || {}),
+          qaGate: {
+            ...(body.data?.qaGate || {}),
+            rows: (Array.isArray(body?.data?.qaGate?.rows) ? body.data.qaGate.rows : []).slice()
+          }
+        }
+      });
+      if (remoteOk && nR > 0 && (nR > nL || (nR === nL && tR >= tL))) {
+        return cloneQa(remoteBody);
       }
-      const next = { ...base, status: 'ok', data: { ...(base.data || {}) } };
-      next.data.qaGate = { ...(base.data?.qaGate || {}), rows: [...byKey.values()] };
-      return next;
+      if (localOk && nL > 0 && nL > nR) {
+        return cloneQa(localBody);
+      }
+      if (!localOk && !remoteOk) return localBody || remoteBody || null;
+      const base = remoteOk ? remoteBody : localOk ? localBody : (localBody || remoteBody);
+      if (!base || typeof base !== 'object') return localBody || remoteBody || null;
+      const smaller = nL <= nR ? rowsL : rowsR;
+      const larger = nL <= nR ? rowsR : rowsL;
+      const byKey = new Map();
+      smaller.forEach((row) => put(row, byKey));
+      larger.forEach((row) => put(row, byKey));
+      return {
+        ...base,
+        status: 'ok',
+        data: { ...(base.data || {}), qaGate: { ...(base.data?.qaGate || {}), rows: [...byKey.values()] } }
+      };
     }
 
     function traditionalSeoMergeSchemaQaBodiesForUrls(localBody, freshBody, propertyUrl, pageUrls) {
@@ -98486,11 +98531,14 @@ Confidence: ${c}`;
       return [...keys];
     }
 
-    async function traditionalSeoEnsureQaPayloadWithRemoteFallback(propertyUrl) {
+    async function traditionalSeoEnsureQaPayloadWithRemoteFallback(propertyUrl, evaluatedUrlCount = 0, options = {}) {
       const payloads = traditionalSeoLoadImplementationPayloads();
       let qa = payloads.qa;
-      // A full-size local copy can still predate pages added since, and a page with no QA row scores warn.
-      const remote = await traditionalSeoFetchQaPayloadFromSupabase(propertyUrl).catch(() => null);
+      const forceRemote = options?.forceRemote === true;
+      const needRemote = forceRemote || traditionalSeoQaPayloadNeedsSupabaseFallback(qa, evaluatedUrlCount);
+      const remote = needRemote
+        ? await traditionalSeoFetchQaPayloadFromSupabase(propertyUrl).catch(() => null)
+        : null;
       if (remote && String(remote.status || '').toLowerCase() === 'ok'
           && traditionalSeoQaGateRowCount(remote) > 0) {
         qa = traditionalSeoMergeSchemaQaBodies(qa, remote, propertyUrl);
@@ -98502,6 +98550,31 @@ Confidence: ${c}`;
         return { ...payloads, qa };
       }
       return payloads;
+    }
+
+    async function traditionalSeoHealSchemaQaGateRowsIfSnapshotComplete() {
+      if (TRADITIONAL_SEO_STATE.seoEvalInFlight) return;
+      const rows = TRADITIONAL_SEO_STATE.evaluationRows;
+      if (!Array.isArray(rows) || !rows.length) return;
+      const qaWarnN = rows.filter(
+        (r) => String(r?.rule_key || '') === 'schema_qa_gate_page' && String(r?.status || '').toLowerCase() === 'warn'
+      ).length;
+      if (qaWarnN < 5) return;
+      const propertyUrl = String(traditionalSeoEffectivePropertyUrl() || '').trim();
+      if (!propertyUrl) return;
+      const remote = await traditionalSeoFetchQaPayloadFromSupabase(propertyUrl).catch(() => null);
+      const gate = remote?.data?.qaGate || {};
+      const qaRows = Array.isArray(gate.rows) ? gate.rows : [];
+      const pagesChecked = Number(gate.pagesChecked || qaRows.length || 0);
+      if (!qaRows.length || pagesChecked < qaRows.length) return;
+      const audit = await traditionalSeoLoadAuditData(false).catch(() => null);
+      const urls = audit ? await traditionalSeoCollectUrls(audit, propertyUrl).catch(() => []) : [];
+      const target = Math.max(urls.length, pagesChecked);
+      if (target >= 30 && qaRows.length < Math.floor(target * 0.98)) return;
+      const passN = qaRows.filter((r) => String(r?.status || '').toLowerCase() === 'pass').length;
+      if (passN < qaRows.length) return;
+      traditionalSeoTabLoadSet('table', 'running', 'Refreshing Schema QA gate rows from server snapshot…');
+      await traditionalSeoReauditSingleRule('schema_qa_gate_page');
     }
 
     /** Normalize cached technical-foundation API body (or bare `data`) for Traditional SEO + signal maps. */
@@ -102534,7 +102607,7 @@ Confidence: ${c}`;
 
         traditionalSeoEvalProgressTrack(0, 0);
         traditionalSeoEvalProgressStage('Building signals and loading overrides…', 78);
-        const implPayloads = await traditionalSeoEnsureQaPayloadWithRemoteFallback(propertyUrl);
+        const implPayloads = await traditionalSeoEnsureQaPayloadWithRemoteFallback(propertyUrl, urls.length);
         traditionalSeoMarkEvaluationSources(implPayloads);
         const signalMaps = traditionalSeoBuildSignalMaps(audit, implPayloads, propertyUrl);
         traditionalSeoApplyPageReauditSignals(signalMaps, propertyUrl);
@@ -103040,7 +103113,11 @@ Confidence: ${c}`;
         // the save-audit merge appended a stale: true entry). The normal
         // threshold (n < target) won't trigger because the cached count still
         // matches the URL list, so the healed entry stays invisible.
-        const implPayloads = await traditionalSeoEnsureQaPayloadWithRemoteFallback(propertyUrl);
+        const implPayloads = await traditionalSeoEnsureQaPayloadWithRemoteFallback(
+          propertyUrl,
+          urls.length,
+          { forceRemote: isPartialPageRescore }
+        );
         traditionalSeoMarkEvaluationSources(implPayloads);
         const signalMaps = traditionalSeoBuildSignalMaps(audit, implPayloads, propertyUrl);
         traditionalSeoApplyPageReauditSignals(signalMaps, propertyUrl);
