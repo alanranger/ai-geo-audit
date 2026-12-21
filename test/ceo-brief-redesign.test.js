@@ -157,8 +157,8 @@ test('rendered brief: new section order, no retired blocks', () => {
     sales_tab: buildSalesTab({ targets: TARGETS, monthRows: [], gpRates: {}, asOfYmd: '2026-11-02' }),
     system_health: [{ state: 'ok', text: 'Figures checked before sending' }]
   });
-  assert.ok(html.includes("PIPELINE · WHAT'S BOOKED AHEAD") && html.includes('YOUR TARGETS') && html.includes('Figures checked before sending'));
-  const order = ['HEADLINES', '1 · Operations', '2 · Revenue &amp; GP', '3 · Strategy', '4 · SEO &amp; AI visibility', '5 · System health'];
+  assert.ok(html.includes('1 · Headline') && html.includes('2 · New sales this week') && html.includes('4 · Events and places to fill'));
+  const order = ['1 · Headline', '2 · New sales this week', '4 · Events and places to fill', '6 · Strategy', '7 · SEO &amp; AI summary'];
   const at = order.map((s) => html.indexOf(s));
   assert.ok(at.every((i, k) => i >= 0 && (k === 0 || i > at[k - 1])), `order ${at}`);
   assert.equal((html.match(/NEW ·/g) || []).length, 0, 'mockup-only "NEW ·" badges');
@@ -189,10 +189,9 @@ test('17.5/6: a changed basis withholds the delta and the gate labels it; same-b
   assert.equal(seoHealthComparable({ score: 61, evaluated_urls: 478 }, { score: 100 }).ok, false);
   const base = { current: null, previous: null, rankingRows: [], shownFindings: [], steps: [] };
   const labelled = assessBriefGate({ ...base, blocks: { backlinks: { comparable: rebuilt }, seo_health: { comparable: { ok: true } } } }, { maxDialMoveShare: 1, maxTop10DropShare: 1, maxGoogleOwnerShare: 1, requiredSteps: [] });
-  assert.equal(labelled.checks.find((c) => c.id === 'backlinks_swing').ok, true);
-  assert.match(labelled.checks.find((c) => c.id === 'backlinks_swing').detail, /withheld and labelled/);
+  assert.equal(labelled.checks.find((c) => c.id === 'backlinks_swing'), undefined);
   const held = assessBriefGate({ ...base, blocks: { backlinks: { comparable: same }, seo_health: { comparable: { ok: true } } } }, { maxDialMoveShare: 1, maxTop10DropShare: 1, maxGoogleOwnerShare: 1, requiredSteps: [] });
-  assert.equal(held.checks.find((c) => c.id === 'backlinks_swing').ok, false);
+  assert.equal(held.held, false, 'Q1400: backlinks swing does not hold');
 });
 
 test('17.7/8: subtitles come from the figures; every hygiene fail is listed', () => {
@@ -254,6 +253,6 @@ test('Sales tab: vouchers / Pick n Mix are cash in vs Inc target, transfers on t
   assert.equal(s.categories.reduce((a, c) => a + c.target_month, 0), 5850);
   assert.equal(s.ytd_actual, 1165 - 745 + 286 - 1020);
   const html = renderCeoWeeklyHtml({ generated_at: '2026-11-02T14:42:00Z', strategy: { error: 'x' }, section_g: { error: 'x' }, sales_tab: s });
-  assert.match(html, /redeemed into event categories \(bookkeeping transfer\)/);
+  assert.doesNotMatch(html, /redeemed into event categories \(bookkeeping transfer\)/);
   assert.doesNotMatch(html, /in − out/);
 });

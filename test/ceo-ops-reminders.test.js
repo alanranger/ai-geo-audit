@@ -91,16 +91,15 @@ test('the brief of Mon 25 Jan 2027 does not show it (due the week after)', async
   assert.doesNotMatch(html, /Bluebell price rise/);
 });
 
-test('the brief of Mon 8 Feb with a variant still at £99 shows amber "not done yet" (read-only check)', async () => {
+test('the brief of Mon 8 Feb with a variant still at £99 shows red "not done yet" (read-only check)', async () => {
   const p = product(110, 165);
   p.variants[0].salePrice = 9900;
   const rem = await loadBriefReminders(fakeSb([BLUEBELL]), '2027-02-08', { readProduct: async () => p, now: new Date('2027-02-08T06:00:00Z') });
   assert.equal(rem.items[0].state, 'overdue');
   assert.deepEqual({ state: rem.items[0].check.state, still_old: rem.items[0].check.still_old, total: rem.items[0].check.total }, { state: 'not_done', still_old: 1, total: 18 });
   const html = briefHtml(rem);
-  assert.match(html, /color:#b45309[^>]*>Not done yet: Squarespace still shows 1 of 18 variants at £99 \/ £150/);
+  assert.match(html, /color:#b42318[^>]*>Not done yet: Squarespace still shows 1 of 18 variants at £99 \/ £150/);
   assert.match(html, />overdue</);
-  assert.doesNotMatch(html, /#b42318[^>]*>Not done yet/);
 });
 
 test('marked done: it leaves the brief (and the dashboard list) for good', async () => {
@@ -125,9 +124,9 @@ test('later briefs keep showing it while open; all 18 changed shows green, not o
   assert.equal(salePriceCheck(product(110, 165, { id: 'other' }), BLUEBELL.self_check).state, 'error');
 });
 
-test('a failed Squarespace read stays amber; a failed reminders read is red, never "nothing due"', async () => {
+test('a failed Squarespace read is red; a failed reminders read is red, never "nothing due"', async () => {
   const failedCheck = await loadBriefReminders(fakeSb([BLUEBELL]), '2027-02-08', { readProduct: async () => { throw new Error('squarespace_http_503'); } });
-  assert.match(briefHtml(failedCheck), /color:#b45309[^>]*>Couldn't read the Squarespace prices \(squarespace_http_503\)/);
+  assert.match(briefHtml(failedCheck), /color:#b42318[^>]*>Couldn't read the Squarespace prices \(squarespace_http_503\)/);
   const broken = { from: () => ({ select: () => ({ eq: () => ({ lte: () => ({ order: async () => ({ data: null, error: { message: 'relation missing' } }) }) }) }) }) };
   const rem = await loadBriefReminders(broken, '2027-02-01');
   assert.equal(rem.error, 'relation missing');

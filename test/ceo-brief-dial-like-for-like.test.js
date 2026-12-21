@@ -48,27 +48,27 @@ test('no stored comparison, a stale or a withheld chip: unchanged', () => {
   assert.equal(dialBasisNote({ surface_vis: chip, top_of_page: chip }), '');
 });
 
-test('gate: the like-for-like pair passes; the stored re-run pair is what held 9 Nov', () => {
+test('gate: ranking dial swings no longer hold (Q1400)', () => {
   const steps = BRIEF_GATE.requiredSteps.map((key) => ({ key, ok: true }));
   const base = { rankingRows: [], shownFindings: [], latestFullRunStart: null, steps };
   const previous = { surface_visibility_score: 33, top_of_page_score: 41, top10: 39, ranking_quality: 'complete' };
   const held = assessBriefGate({ ...base, previous, current: { ...nov9, ranking_quality_detail: {}, top10: 36 } });
-  assert.deepEqual(held.failures.map((f) => f.id).sort(), ['dial_move_surface_visibility_score', 'dial_move_top_of_page_score']);
+  assert.equal(held.held, false, JSON.stringify(held.failures));
   const lfl = assessBriefGate({ ...base, previous, current: { ...nov9, top10: 36 } });
   assert.equal(lfl.held, false, JSON.stringify(lfl.failures));
-  assert.match(lfl.checks.find((c) => c.id === 'dial_move_top_of_page_score').detail, /25 → 27 \(\+8%\).*same 94 keywords/);
+  assert.equal(lfl.checks.find((c) => c.id === 'dial_move_top_of_page_score'), undefined);
 });
 
-test('rendered brief: like-for-like chips and the one explanatory line', () => {
+test('rendered brief: slim layout, no surface-vis chips', () => {
   const lfl = likeForLikeOf(nov9);
   const chips = {
     surface_vis: withLikeForLike(storedChip(21, 33), lfl, 'surface_visibility_score'),
     top_of_page: withLikeForLike(storedChip(26, 41), lfl, 'top_of_page_score'),
   };
   const html = renderCeoWeeklyHtml({ generated_at: '2026-11-09T18:00:00Z', strategy: { error: 'x' }, section_g: { error: 'x' }, chips });
-  assert.match(html, />21<\/div><div[^>]*>surface vis ▲3</);
-  assert.match(html, />27<\/div><div[^>]*>top of page ▲2</);
-  assert.equal(html.split(NOTE).length - 1, 1);
+  assert.match(html, /1 · Headline/);
+  assert.match(html, /7 · SEO &amp; AI summary/);
+  assert.doesNotMatch(html, /surface vis/);
   assert.doesNotMatch(html, /▼12|▼15/);
 });
 

@@ -117,21 +117,18 @@ const base = {
   rankingRows: [], shownFindings: [], latestFullRunStart: '2026-11-09T00:00:00Z', steps: STEPS,
 };
 
-test('CEO brief: a suspect scan holds with the guard reason instead of dial percentages', () => {
+test('CEO brief: a suspect scan does not hold (Q1400 retired ranking holds)', () => {
   const reason = 'suspect: matching — 70 of 100 organic / local-pack results still unresolved google.com links (70%; limit 20%)';
   const g = assessBriefGate({ ...base, current: { surface_visibility_score: 21, top_of_page_score: 26, top10: 36, ranking_quality: SUSPECT_MATCHING, ranking_quality_detail: { stability: { guard: { reason } } } } });
-  assert.equal(g.held, true);
-  assert.deepEqual(g.failures.map((f) => f.id), ['scan_stability']);
-  assert.equal(g.failures[0].detail, reason);
-  assert.equal(g.checks.some((c) => c.id.startsWith('dial_move_')), false);
+  assert.equal(g.held, false, JSON.stringify(g.failures));
+  assert.equal(g.checks.some((c) => c.id.startsWith('dial_move_') || c.id === 'scan_stability'), false);
 });
 
-test('CEO brief: week-on-week dial check uses the same-keyword cohort when stored', () => {
+test('CEO brief: week-on-week dial check is retired from the hold gate', () => {
   const like = { keywords: 94, prior: { surface_visibility_score: 20, top_of_page_score: 25 }, current: { surface_visibility_score: 21, top_of_page_score: 26 } };
   const g = assessBriefGate({ ...base, current: { surface_visibility_score: 21, top_of_page_score: 26, top10: 36, ranking_quality: 'complete', ranking_quality_detail: { stability: { cohort: { like_for_like: like } } } } });
-  const dial = g.checks.find((c) => c.id === 'dial_move_surface_visibility_score');
-  assert.equal(dial.ok, true);
-  assert.match(dial.detail, /20 → 21.*same 94 keywords/);
+  assert.equal(g.checks.find((c) => c.id === 'dial_move_surface_visibility_score'), undefined);
+  assert.equal(g.held, false);
 });
 
 test('Monday persist keeps the Google AI Overview slot (Surface AIO ownership)', () => {
