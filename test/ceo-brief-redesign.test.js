@@ -71,7 +71,7 @@ test('pipeline labels and names follow the mockup', () => {
   assert.equal(fillLabel(1, null), 'Booked');
   assert.equal(pipelineName('Camera Courses For Beginners - 3-week beginners', 'course'), 'Beginners course (3 wks)');
   assert.equal(pipelineName('Fairy Glen Betws-y-Coed Photography Workshop - Wales', 'day'), 'Fairy Glen');
-  assert.equal(pipelineName('Hartland Quay, Devon Seascape Photography Workshop', 'residential'), 'Devon residential');
+  assert.equal(pipelineName('Hartland Quay, Devon Seascape Photography Workshop', 'residential'), 'Devon');
 });
 
 const DIARY = [
@@ -158,7 +158,7 @@ test('rendered brief: new section order, no retired blocks', () => {
     system_health: [{ state: 'ok', text: 'Figures checked before sending' }]
   });
   assert.ok(html.includes('1 · Headline') && html.includes('2 · New sales this week') && html.includes('4 · Events and places to fill'));
-  const order = ['1 · Headline', '2 · New sales this week', '4 · Events and places to fill', '6 · Strategy', '7 · SEO &amp; AI summary'];
+  const order = ['1 · Headline', '2 · New sales this week', '4 · Events and places to fill', '6 · SEO &amp; AI', '7 · Marketing &amp; social · this week'];
   const at = order.map((s) => html.indexOf(s));
   assert.ok(at.every((i, k) => i >= 0 && (k === 0 || i > at[k - 1])), `order ${at}`);
   assert.equal((html.match(/NEW ·/g) || []).length, 0, 'mockup-only "NEW ·" badges');

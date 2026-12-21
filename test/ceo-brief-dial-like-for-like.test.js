@@ -59,7 +59,7 @@ test('gate: ranking dial swings no longer hold (Q1400)', () => {
   assert.equal(lfl.checks.find((c) => c.id === 'dial_move_top_of_page_score'), undefined);
 });
 
-test('rendered brief: slim layout, no surface-vis chips', () => {
+test('rendered brief: slim layout with SEO section 6 dials', () => {
   const lfl = likeForLikeOf(nov9);
   const chips = {
     surface_vis: withLikeForLike(storedChip(21, 33), lfl, 'surface_visibility_score'),
@@ -67,9 +67,10 @@ test('rendered brief: slim layout, no surface-vis chips', () => {
   };
   const html = renderCeoWeeklyHtml({ generated_at: '2026-11-09T18:00:00Z', strategy: { error: 'x' }, section_g: { error: 'x' }, chips });
   assert.match(html, /1 · Headline/);
-  assert.match(html, /7 · SEO &amp; AI summary/);
-  assert.doesNotMatch(html, /surface vis/);
-  assert.doesNotMatch(html, /▼12|▼15/);
+  assert.match(html, /6 · SEO &amp; AI/);
+  assert.match(html, /surface vis/);
+  assert.doesNotMatch(html, /7 · SEO &amp; AI summary/);
+  assert.doesNotMatch(html, /6 · Strategy/);
 });
 
 function fakeStateTable() {
