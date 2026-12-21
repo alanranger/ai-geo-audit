@@ -17,8 +17,8 @@ loadEnv(new URL('../.env.local', import.meta.url));
 loadEnv('G:/Dropbox/alan ranger photography/Website Code/Academy/alanranger-academy-assesment/.env.local', ['ORPHANED_EMAIL_FROM', 'ORPHANED_EMAIL_PASSWORD']);
 
 const { rebuildForPreview } = await import('../lib/ceo-weekly/preview-rebuild.js');
+const { buildCeoWeeklyMetrics } = await import('../lib/ceo-weekly/metrics.js');
 const { renderCeoWeeklyHtml, sendCeoWeeklyEmail } = await import('../lib/ceo-weekly/email.js');
-const { renderCeoWeeklyPdf, ceoWeeklyPdfFilename } = await import('../lib/ceo-weekly/html-to-pdf.js');
 const { CEO_REPORT_TO } = await import('../lib/ceo-weekly/shared.js');
 
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
@@ -47,7 +47,9 @@ async function state() {
 
 const before = await state();
 const { data } = await sb.from('ceo_weekly_report_snapshots').select('metrics').eq('week_start', week).maybeSingle();
-const metrics = await rebuildForPreview(sb, data.metrics, { week, propertyUrl: property });
+const metrics = data?.metrics
+  ? await rebuildForPreview(sb, data.metrics, { week, propertyUrl: property })
+  : await buildCeoWeeklyMetrics(sb, { weekStart: week, propertyUrl: property });
 if (!metrics.brief_gate || metrics.brief_gate.held) {
   console.log(JSON.stringify({ sent: false, reason: 'sense-check gate did not pass', failures: metrics.brief_gate?.failures || null }, null, 1));
   process.exit(2);
@@ -55,18 +57,18 @@ if (!metrics.brief_gate || metrics.brief_gate.held) {
 const html = renderCeoWeeklyHtml(metrics);
 if (/NEW ·/.test(html)) throw new Error('NEW · badge present — refusing to send');
 const asOfLabel = new Date(metrics.generated_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/London' });
-const subject = `${arg('subject-prefix', 'TEST — new layout v2 —')} CEO weekly health — as of ${asOfLabel}`;
+const subject = `${arg('subject-prefix', '[TEST]')} CEO weekly health — as of ${asOfLabel}`;
 fs.mkdirSync('C:/TEMP/ceo-redesign', { recursive: true });
 fs.writeFileSync('C:/TEMP/ceo-redesign/test-email-as-sent.html', html, 'utf8');
-const pdfBuffer = await renderCeoWeeklyPdf(html).catch(() => null);
 const result = send
-  ? await sendCeoWeeklyEmail({ subject, html, to: CEO_REPORT_TO, pdfBuffer, pdfFilename: ceoWeeklyPdfFilename(week) })
-  : { dry: true, to: CEO_REPORT_TO, subject, pdf_bytes: pdfBuffer?.length || 0 };
+  ? await sendCeoWeeklyEmail({ subject, html, to: CEO_REPORT_TO })
+  : { dry: true, to: CEO_REPORT_TO, subject, pdf_bytes: 0, pdf_attached: false };
 const after = await state();
 console.log(JSON.stringify({
   sent_at: send ? new Date().toISOString() : null,
   gate: 'pass',
   result: { ...result, to: result.to },
+  html_kb: Math.round(html.length / 1024),
   html_chars: html.length,
   unchanged: JSON.stringify(before) === JSON.stringify(after),
   before,

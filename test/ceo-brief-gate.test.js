@@ -29,10 +29,10 @@ const corrected = {
   shownFindings: [{ check_id: 'D5', severity: 'amber', last_checked: '2026-11-02T11:43:50Z' }], latestFullRunStart: RUN_START, steps: STEPS,
 };
 
-test('broken 2 Nov morning data is held, for every reason that applied', () => {
+test('broken 2 Nov ranking swings no longer hold the brief (Q1400 sales/bookings only)', () => {
   const g = assessBriefGate(broken);
-  assert.equal(g.held, true);
-  assert.deepEqual(g.failures.map((f) => f.id).sort(), ['dial_move_surface_visibility_score', 'dial_move_top_of_page_score', 'findings_current', 'owner_domain_google', 'top10_drop'].sort());
+  assert.equal(g.held, false, JSON.stringify(g.failures));
+  assert.equal(g.checks.some((c) => c.id.startsWith('dial_move_')), false);
 });
 
 test('corrected 2 Nov data passes', () => {
@@ -40,16 +40,15 @@ test('corrected 2 Nov data passes', () => {
   assert.equal(g.held, false, JSON.stringify(g.failures));
 });
 
-test('incomplete ranking and a brief source that did not refresh each hold on their own', () => {
-  assert.deepEqual(assessBriefGate({ ...corrected, current: { ...corrected.current, ranking_quality: 'incomplete' } }).failures.map((f) => f.id), ['ranking_quality_complete']);
+test('sales/bookings holds: stale sheet, failed revenue_sync; ranking/ga4 do not hold', () => {
+  assert.deepEqual(assessBriefGate({ ...corrected, current: { ...corrected.current, ranking_quality: 'incomplete' } }).failures, []);
   const noGa4 = STEPS.map((s) => (s.key === 'ga4_sync' ? { ...s, ok: false } : s));
-  const g = assessBriefGate({ ...corrected, steps: noGa4 });
-  assert.deepEqual(g.failures.map((f) => f.id), ['sources_refreshed']);
-  assert.match(g.failures[0].detail, /ga4_sync/);
-});
-
-test('thresholds come from config', () => {
-  assert.equal(assessBriefGate(broken, { ...BRIEF_GATE, maxDialMoveShare: 0.9, maxTop10DropShare: 0.9, maxGoogleOwnerShare: 0.9 }).failures.map((f) => f.id).join(), 'findings_current');
+  assert.equal(assessBriefGate({ ...corrected, steps: noGa4 }).held, false);
+  const noRev = [{ key: 'revenue_sync', ok: false }];
+  const g = assessBriefGate({ ...corrected, steps: noRev });
+  assert.ok(g.failures.some((f) => f.id === 'revenue_sync' || f.id === 'sources_refreshed'));
+  const stale = assessBriefGate({ ...corrected, asOfYmd: '2026-12-21', sheetUploaded: '2026-12-01T10:00:00Z' });
+  assert.ok(stale.failures.some((f) => f.id === 'booking_sheet_age'));
 });
 
 test('a held brief is a terminal state for the Monday refresh (no re-send loop)', () => {
