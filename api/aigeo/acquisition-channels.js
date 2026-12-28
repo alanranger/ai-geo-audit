@@ -148,6 +148,16 @@ async function fetchGsc(sb, days) {
   return data || [];
 }
 
+async function loadRankRowsForAuditDate(sb, auditDate) {
+  if (!auditDate) return [];
+  const res = await sb.from('keyword_rankings')
+    .select('ai_engines')
+    .eq('property_url', PROPERTY)
+    .eq('audit_date', auditDate);
+  if (res.error) throw new Error(`keyword_rankings: ${res.error.message}`);
+  return res.data || [];
+}
+
 async function fetchAnswerPicture(sb) {
   const snaps = await sb.from('llm_visibility_snapshots')
     .select('run_at, prompt_results, meta')
@@ -155,16 +165,17 @@ async function fetchAnswerPicture(sb) {
     .order('run_at', { ascending: false })
     .limit(2);
   if (snaps.error) throw new Error(`llm_visibility_snapshots: ${snaps.error.message}`);
-  const latestRank = await sb.from('keyword_rankings').select('created_at').order('created_at', { ascending: false }).limit(1);
+  const latestRank = await sb.from('keyword_rankings')
+    .select('audit_date')
+    .eq('property_url', PROPERTY)
+    .order('audit_date', { ascending: false })
+    .limit(2);
   if (latestRank.error) throw new Error(`keyword_rankings: ${latestRank.error.message}`);
-  const at = latestRank.data?.[0]?.created_at || null;
-  const day = at ? String(at).slice(0, 10) : null;
-  const next = day ? new Date(Date.parse(`${day}T00:00:00.000Z`) + 86400000).toISOString().slice(0, 10) : null;
-  const ranks = day
-    ? await sb.from('keyword_rankings').select('ai_engines').gte('created_at', day).lt('created_at', next)
-    : { data: [], error: null };
-  if (ranks.error) throw new Error(`keyword_rankings: ${ranks.error.message}`);
-  return pictureFrom(snaps.data || [], ranks.data || [], day);
+  const day = latestRank.data?.[0]?.audit_date || null;
+  const prevDay = latestRank.data?.[1]?.audit_date || null;
+  const ranks = await loadRankRowsForAuditDate(sb, day);
+  const prevRanks = prevDay ? await loadRankRowsForAuditDate(sb, prevDay) : [];
+  return pictureFrom(snaps.data || [], ranks, day, prevDay ? { at: prevDay, rows: prevRanks } : null);
 }
 
 async function fetchLlm(sb, days) {
