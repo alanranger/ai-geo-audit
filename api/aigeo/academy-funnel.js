@@ -34,9 +34,12 @@
 export const config = { runtime: 'nodejs' };
 
 import { createClient } from '@supabase/supabase-js';
+import { isInternalAcademyMember } from '../../lib/academy-internal-accounts.js';
 
 const ACADEMY_ANNUAL_FEE_GBP = 79;
+const ACADEMY_MONTHLY_FEE_GBP = 8.99;
 const ACADEMY_GP_PCT = 99;
+const INTERNAL_PAID_HISTORY_SOURCE = 'internal_test_£0';
 // The Academy switched from the legacy trial-to-monthly model to the
 // current trial → annual-membership model in January 2026. Anything
 // before that month is a different product and would muddy the trend
@@ -58,6 +61,10 @@ function buildClient() {
   const key = process.env.ACADEMY_SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return null;
   return createClient(url, key, { auth: { persistSession: false } });
+}
+
+function withoutInternalMembers(rows) {
+  return (rows || []).filter((row) => !isInternalAcademyMember(row));
 }
 
 // Reduce a list of trial rows into a {YYYY-MM: {started, converted}} map
@@ -240,7 +247,7 @@ async function fetchData(supabase) {
   // We always select `member_id` because both trial + annual history
   // tables can hold multiple rows per member (renewals, re-trials).
   // Every "member count" later dedupes on this column.
-  const [trialsRes, annualsRes, eventsRes] = await Promise.all([
+  const [trialsRes, annualsRes, eventsRes, paidRes] = await Promise.all([
     supabase
       .from('academy_trial_history')
       .select('member_id, trial_start_at, trial_end_at, converted_at, source')
@@ -256,16 +263,52 @@ async function fetchData(supabase) {
       .select('event_type, created_at')
       .gte('created_at', new Date(Date.now() - 120 * 86400 * 1000).toISOString())
       .order('created_at', { ascending: false })
-      .limit(2000)
+      .limit(2000),
+    supabase
+      .from('academy_paid_history')
+      .select('member_id, plan_type, paid_start_at, paid_end_at, source')
+      .order('paid_start_at', { ascending: false })
+      .limit(500)
   ]);
   if (trialsRes.error) throw new Error(`trials: ${trialsRes.error.message}`);
   if (annualsRes.error) throw new Error(`annuals: ${annualsRes.error.message}`);
   if (eventsRes.error) throw new Error(`events: ${eventsRes.error.message}`);
+  if (paidRes.error) throw new Error(`paid_history: ${paidRes.error.message}`);
   return {
     trials: trialsRes.data || [],
     annuals: annualsRes.data || [],
-    events: eventsRes.data || []
+    events: eventsRes.data || [],
+    paidHistory: paidRes.data || []
   };
+}
+
+function activePayingMonthly(paidHistory) {
+  const now = Date.now();
+  const seen = new Set();
+  for (const row of paidHistory || []) {
+    if (row.source === INTERNAL_PAID_HISTORY_SOURCE) continue;
+    if (row.plan_type !== 'monthly') continue;
+    if (row.paid_end_at && new Date(row.paid_end_at).getTime() <= now) continue;
+    if (row.member_id) seen.add(row.member_id);
+  }
+  return seen.size;
+}
+
+function mergeMonthlyNewPaid(monthlyBuckets, paidHistory, months) {
+  const idx = new Map(months.map((b, i) => [b.month, i]));
+  const firstMonthlyByMember = new Map();
+  for (const row of paidHistory || []) {
+    if (row.source === INTERNAL_PAID_HISTORY_SOURCE) continue;
+    if (row.plan_type !== 'monthly' || !row.member_id || !row.paid_start_at) continue;
+    const t = new Date(row.paid_start_at).getTime();
+    const prev = firstMonthlyByMember.get(row.member_id);
+    if (prev == null || t < prev) firstMonthlyByMember.set(row.member_id, t);
+  }
+  firstMonthlyByMember.forEach((t) => {
+    const key = new Date(t).toISOString().slice(0, 7);
+    if (!idx.has(key)) return;
+    monthlyBuckets[idx.get(key)].new_paid += 1;
+  });
 }
 
 export default async function handler(req, res) {
@@ -285,9 +328,12 @@ export default async function handler(req, res) {
 
   try {
     const data = await fetchData(supabase);
-    const summary = summariseNow(data.trials, data.annuals, data.events);
-        const monthly = monthlyTrialBuckets(data.trials);
-        const monthlyPaid = monthlyPaidBuckets(data.annuals, monthly);
+    const trials = withoutInternalMembers(data.trials);
+    const annuals = withoutInternalMembers(data.annuals);
+    const paidHistory = withoutInternalMembers(data.paidHistory);
+    const summary = summariseNow(trials, annuals, data.events);
+        const monthly = monthlyTrialBuckets(trials);
+        const monthlyPaid = monthlyPaidBuckets(annuals, monthly);
         // Merge the paid-signup count onto each month so the dashboard
         // chart can render trials + paid side by side without making a
         // second API call. (Chart consumers can rely on m.new_paid being
@@ -295,6 +341,9 @@ export default async function handler(req, res) {
         for (let i = 0; i < monthly.length; i += 1) {
           monthly[i].new_paid = monthlyPaid[i]?.new_paid || 0;
         }
+        mergeMonthlyNewPaid(monthly, paidHistory, monthly);
+    const payingMonthly = activePayingMonthly(paidHistory);
+    const payingAnnual = summary.annual.active_now;
     const gap = computeGapAnalysis(summary, gapGbp, academyGpGbp);
     return send(res, 200, {
       configured: true,
@@ -302,10 +351,17 @@ export default async function handler(req, res) {
       academy_annual_fee_gbp: ACADEMY_ANNUAL_FEE_GBP,
       academy_gp_pct: ACADEMY_GP_PCT,
       current: {
-        paying_members: summary.annual.active_now,
+        paying_annual: payingAnnual,
+        paying_monthly: payingMonthly,
+        paying_members: payingAnnual + payingMonthly,
         active_trials: summary.trial.active_now,
-        arr_gbp: Number((summary.annual.active_now * ACADEMY_ANNUAL_FEE_GBP).toFixed(2)),
-        annual_gp_gbp: Number((summary.annual.active_now * ACADEMY_ANNUAL_FEE_GBP * (ACADEMY_GP_PCT / 100)).toFixed(2))
+        arr_gbp: Number(
+          (payingAnnual * ACADEMY_ANNUAL_FEE_GBP + payingMonthly * ACADEMY_MONTHLY_FEE_GBP * 12).toFixed(2)
+        ),
+        annual_gp_gbp: Number(
+          ((payingAnnual * ACADEMY_ANNUAL_FEE_GBP + payingMonthly * ACADEMY_MONTHLY_FEE_GBP * 12)
+            * (ACADEMY_GP_PCT / 100)).toFixed(2)
+        )
       },
       funnel: {
         trials_started_30d: summary.trial.started_30d,
