@@ -26,7 +26,7 @@
 //   courses    - in-person + online classes (Beginners, Lightroom, B&W, etc)
 //   services   - 1-2-1, mentoring, subscriptions, gift vouchers, sensor clean
 //   hire       - fine art prints, framed/canvas prints, commercial / hire
-//   academy    - £79 annual membership + Foundation Digital + field checklists
+//   academy    - £79/yr or £8.99/mo membership + Foundation Digital + field checklists
 //
 // This is the COMMERCIAL tier (what the customer buys). It is orthogonal
 // to the page tier in tier-segmentation.js (Landing / Product / Event /
@@ -56,7 +56,7 @@ export const COMMERCIAL_TIERS = [
   { id: 'courses',               label: 'Courses' },
   { id: 'services',              label: '1-2-1 & Services' },
   { id: 'hire',                  label: 'Hire (Commercial)' },
-  { id: 'academy',               label: 'Academy' },
+  { id: 'academy',               label: 'Academy · £79/yr or £8.99/mo' },
   // Safety-net bucket: anything the classifier can't confidently assign
   // lands here so it's visible on the dashboard for review (replaces the
   // old silent 'other' fallback). When a new product type starts landing
