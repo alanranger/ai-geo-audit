@@ -104,21 +104,33 @@ function ui(rows) {
 }
 const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
 
-test('UI table: priority first + default sort; closed / parked hidden by default, a due parked row shown with GPT\'s revisit action', () => {
+test('UI table: priority first + default sort; booked / closed / parked hidden by default; overdue parked in the amber strip', () => {
   const rows = [
     enq('low', 'qualify', 75, { priority: { band: 'Low', score: 15, tip: 't' } }), enq('high', 'quote', 2500, { priority: { band: 'High', score: 1250, tip: '£1,000 weighted × 1.0 recent × 1.25 quote = £1,250' } }),
     enq('med', 'qualify', 200, { priority: { band: 'Medium', score: 28, tip: 't' } }), enq('cl', 'closed_lost', 400, { lost_reason: 'too_expensive' }),
-    enq('pk', 'parked', 300, { revisit_on: '2099-01-01', status_note: 'on hold' }), enq('due', 'parked', 300, { revisit_on: today, status_note: 'RPS mentoring later this year' })
+    enq('pk', 'parked', 300, { revisit_on: '2099-01-01', status_note: 'on hold' }), enq('due', 'parked', 300, { revisit_on: today, status_note: 'RPS mentoring later this year' }),
+    enq('paid', 'booked_paid', 800), enq('alloc', 'allocated', 125, { revenue_type: 'committed_work' })
   ];
   const parts = ui(rows);
-  assert.deepEqual(parts.visibleRows().map((r) => r.id), ['high', 'med', 'low', 'due'], 'High first; closed and future-parked hidden; the due parked row shown');
+  assert.deepEqual(parts.visibleRows().map((r) => r.id), ['high', 'med', 'low', 'alloc'], 'High first; booked / closed / parked hidden including overdue parked; allocated stays');
   const html = parts.tableHtml();
   assert.match(html, /<span class="rt-pill pp-pri pp-pri-high" title="£1,000 weighted × 1\.0 recent × 1\.25 quote = £1,250">High<\/span>/);
-  assert.match(html, /<span class="pp-amber">revisit:<\/span> RPS mentoring later this year<\/div><span class="pp-due late">GPT · /);
-  assert.match(html, /Closed 1 \(£400\) · Parked 2 \(£600; 1 due to revisit, shown in the table\) · not in any total · hidden: "Show closed \/ parked"/);
+  assert.match(html, /data-pp-parked-due aria-expanded="false">1 parked prospect due for review/);
+  assert.doesNotMatch(html, /pp-due-list/);
+  assert.doesNotMatch(html, /data-pp-row="due"/);
+  assert.doesNotMatch(html, /data-pp-row="paid"/);
+  assert.match(html, /Closed 1 \(£400\) · Parked 2 \(£600; 1 due to revisit\) · not in any total · hidden: "Show closed \/ parked"/);
   assert.match(html, /<tfoot><tr><td><\/td><td>4 enquiries<\/td>/, 'totals row for the filtered rows');
+  parts.state.parkedOpen = true;
+  assert.match(parts.tableHtml(), /<ul class="pp-due-list"><li>TEST due · Parked · /);
+  parts.state.parkedOpen = false;
+  parts.state.f.stage = 'parked';
+  assert.deepEqual(parts.visibleRows().map((r) => r.id).sort(), ['due', 'pk'], 'Parked stage filter shows parked rows while the tickbox is off');
+  parts.state.f.stage = 'booked_paid';
+  assert.deepEqual(parts.visibleRows().map((r) => r.id), ['paid'], 'Booked / paid stage filter shows those rows while the tickbox is off');
+  parts.state.f.stage = '';
   parts.state.ended = true;
-  assert.equal(parts.visibleRows().length, 6, 'toggle shows closed / parked');
+  assert.equal(parts.visibleRows().length, 8, 'toggle shows booked / closed / parked');
   assert.match(parts.tableHtml(), /Closed<\/span><\/div><div class="rt-sub pp-c2">Too expensive/);
   assert.doesNotMatch(parts.tableHtml(), /class="pp-row pp-hot[^"]*" data-pp-row="pk"/, 'no amber bar for parked');
 });
