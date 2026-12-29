@@ -6,7 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { shortCheck, videoStatus } from '../lib/marketing/delivery-status.mjs';
-import { contentView, isoSeconds, mmss, normaliseVideo, readShortsStatus, shortRecord, videoIdOf } from '../lib/marketing/delivery-content.mjs';
+import { contentView, enrichShortsByEmail, isoSeconds, mmss, normaliseVideo, readShortsStatus, shortRecord, videoIdOf } from '../lib/marketing/delivery-content.mjs';
 
 const T = (iso) => Date.parse(iso);
 const ITEM = { key: 'check-whole-frame', title: 'Check the Whole Frame | A Quick Photography Composition Tip', url: 'https://youtube.com/shorts/GHVCQAm7r-w', date: '2026-11-10T18:00:00Z', email: '2026-11-19', duration: '0:24', state: 'scheduled', timezone: 'Europe/London', format: 'short_video', email_link_state: 'proposed mapping, not yet inserted', confirmation: 'YouTube Video scheduled dialog' };
@@ -64,6 +64,21 @@ test('one content record per video: format Short video / reel, its own purpose, 
   const again = shortRecord(ITEM, { campaign_key: 'theme|gpt-8w-2026-11-19' }, { purpose: 'nurture', purpose_source: 'set', history: [{ at: 'x' }] }, 'test', '2026-11-09T13:00:00Z');
   assert.deepEqual([again.purpose, again.history.length], ['nurture', 2], 'a purpose set by hand is kept; history appended');
   assert.equal(shortRecord({ ...ITEM, key: 'z' }, null, null, 't', 'n').uses.length, 1, 'no email day = YouTube use only; no social uses invented');
+});
+
+test('email_module assets never drive the Short guard (only short_video rows do)', () => {
+  const mod = { asset_key: 'email|winter-2026-12-30-residential', format: 'email_module', title: 'Bluebells', url: 'https://alan-ranger.squarespace.com/config/marketing/campaigns/drafts/old', uses: [{ channel: 'email', campaign_key: 'theme|gpt-winter-2026-12-30-residential' }] };
+  const v = contentView([mod], new Map(), { now: T('2026-12-29T12:00:00Z') });
+  assert.equal(v.shortsByEmail.size, 0);
+});
+
+test('Sam-reel swap metadata on the campaign supplies the email Short guard', () => {
+  const campaigns = [{ campaign_key: 'theme|gpt-winter-2026-12-30-residential', stage_history: [{ youtube_public_id: 'fFJUEnD3uEQ' }] }];
+  const assets = [{ asset_key: 'video|sam-reel|S01', format: 'short_video', title: 'Why aren\'t my photos sharp?', uses: [] }];
+  const placements = [{ step_key: 'sam-reel|S01', placement: 'youtube_short', provider_id: 'fFJUEnD3uEQ', platform_state: 'published', planned_at: '2026-12-28T18:00:00Z', set_at: '2026-12-28T18:46:08Z' }];
+  const map = new Map();
+  enrichShortsByEmail(map, campaigns, assets, { now: T('2026-12-29T12:00:00Z'), placements });
+  assert.equal(map.get('theme|gpt-winter-2026-12-30-residential')[0].label, 'Short public ✓');
 });
 
 test('each use keeps its own status: the email module is the email\'s own Draft, not YouTube\'s Scheduled', () => {
