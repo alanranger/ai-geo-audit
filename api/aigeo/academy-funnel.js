@@ -36,6 +36,7 @@ export const config = { runtime: 'nodejs' };
 import { createClient } from '@supabase/supabase-js';
 
 const ACADEMY_ANNUAL_FEE_GBP = 79;
+const ACADEMY_MONTHLY_FEE_GBP = 8.99;
 const ACADEMY_GP_PCT = 99;
 // The Academy switched from the legacy trial-to-monthly model to the
 // current trial → annual-membership model in January 2026. Anything
@@ -131,7 +132,17 @@ function monthlyPaidBuckets(annuals, months) {
 // count" has to dedupe by `member_id`. Total rows in May 2026 are 27
 // for only 15 unique members. Naive `.length` over the table gives the
 // wrong (inflated) figure for active members + new paying.
-function summariseNow(trials, annuals, events) {
+function paidRowsFrom(annuals, paid) {
+  if (paid && paid.length) return paid;
+  return (annuals || []).map((a) => ({
+    member_id: a.member_id,
+    plan_type: 'annual',
+    paid_start_at: a.annual_start_at,
+    paid_end_at: a.annual_end_at
+  }));
+}
+
+function summariseNow(trials, annuals, events, paid = []) {
   const now = Date.now();
   const ms30 = 30 * 86400 * 1000;
   const ms90 = 90 * 86400 * 1000;
@@ -176,11 +187,16 @@ function summariseNow(trials, annuals, events) {
     total: new Set(trials.map(t => t.member_id).filter(Boolean)).size,
     converted_total: uniqMembers(trials, t => !!t.converted_at)
   };
+  const paidRows = paidRowsFrom(annuals, paid);
+  const isOpen = (row) => !row.paid_end_at || new Date(row.paid_end_at).getTime() > now;
   const annual = {
     active_now: uniqMembers(annuals, a => !a.annual_end_at || new Date(a.annual_end_at).getTime() > now),
     new_30d: newMembers30,
     new_90d: newMembers90,
     total: firstAnnualStart.size
+  };
+  const monthly = {
+    active_now: uniqMembers(paidRows.filter((p) => p.plan_type === 'monthly'), isOpen)
   };
   const ev = (type, ms) => events.filter(e => e.event_type === type && inLast(e.created_at, ms)).length;
   const eventCounts = {
@@ -191,7 +207,7 @@ function summariseNow(trials, annuals, events) {
     invoice_failures_30d: ev('invoice.payment_failed', ms30),
     invoice_failures_90d: ev('invoice.payment_failed', ms90)
   };
-  return { trial, annual, eventCounts };
+  return { trial, annual, monthly, eventCounts };
 }
 
 // Gap analysis: convert a "£X/yr profit shortfall" into the number of
@@ -199,9 +215,15 @@ function summariseNow(trials, annuals, events) {
 // at the observed trial-to-paid conversion rate.
 /** GP per member = Academy GP (Booking Sheet, last 12 months) ÷ active paying members; list fee × GP% if unknown. */
 function gpPerMemberFor(summary, academyGpGbp) {
-  const active = summary.annual.active_now || 0;
+  const active = (summary.annual.active_now || 0) + (summary.monthly?.active_now || 0);
   if (academyGpGbp > 0 && active > 0) return academyGpGbp / active;
   return ACADEMY_ANNUAL_FEE_GBP * (ACADEMY_GP_PCT / 100);
+}
+
+function arrGbp(summary) {
+  const annual = (summary.annual.active_now || 0) * ACADEMY_ANNUAL_FEE_GBP;
+  const monthly = (summary.monthly?.active_now || 0) * ACADEMY_MONTHLY_FEE_GBP * 12;
+  return Number((annual + monthly).toFixed(2));
 }
 
 function computeGapAnalysis(summary, annualGpGapGbp, academyGpGbp = 0) {
@@ -240,7 +262,7 @@ async function fetchData(supabase) {
   // We always select `member_id` because both trial + annual history
   // tables can hold multiple rows per member (renewals, re-trials).
   // Every "member count" later dedupes on this column.
-  const [trialsRes, annualsRes, eventsRes] = await Promise.all([
+  const [trialsRes, annualsRes, paidRes, eventsRes] = await Promise.all([
     supabase
       .from('academy_trial_history')
       .select('member_id, trial_start_at, trial_end_at, converted_at, source')
@@ -251,6 +273,11 @@ async function fetchData(supabase) {
       .select('member_id, annual_start_at, annual_end_at, source')
       .order('annual_start_at', { ascending: false })
       .limit(500),
+    supabase
+      .from('academy_paid_history')
+      .select('member_id, plan_type, paid_start_at, paid_end_at, source')
+      .order('paid_start_at', { ascending: false })
+      .limit(1000),
     supabase
       .from('academy_plan_events')
       .select('event_type, created_at')
@@ -264,6 +291,7 @@ async function fetchData(supabase) {
   return {
     trials: trialsRes.data || [],
     annuals: annualsRes.data || [],
+    paid: paidRes.error ? [] : (paidRes.data || []),
     events: eventsRes.data || []
   };
 }
@@ -285,7 +313,7 @@ export default async function handler(req, res) {
 
   try {
     const data = await fetchData(supabase);
-    const summary = summariseNow(data.trials, data.annuals, data.events);
+    const summary = summariseNow(data.trials, data.annuals, data.events, data.paid);
         const monthly = monthlyTrialBuckets(data.trials);
         const monthlyPaid = monthlyPaidBuckets(data.annuals, monthly);
         // Merge the paid-signup count onto each month so the dashboard
@@ -300,12 +328,15 @@ export default async function handler(req, res) {
       configured: true,
       generated_at: new Date().toISOString(),
       academy_annual_fee_gbp: ACADEMY_ANNUAL_FEE_GBP,
+      academy_monthly_fee_gbp: ACADEMY_MONTHLY_FEE_GBP,
       academy_gp_pct: ACADEMY_GP_PCT,
       current: {
-        paying_members: summary.annual.active_now,
+        paying_members: (summary.annual.active_now || 0) + (summary.monthly.active_now || 0),
+        paying_annual: summary.annual.active_now,
+        paying_monthly: summary.monthly.active_now,
         active_trials: summary.trial.active_now,
-        arr_gbp: Number((summary.annual.active_now * ACADEMY_ANNUAL_FEE_GBP).toFixed(2)),
-        annual_gp_gbp: Number((summary.annual.active_now * ACADEMY_ANNUAL_FEE_GBP * (ACADEMY_GP_PCT / 100)).toFixed(2))
+        arr_gbp: arrGbp(summary),
+        annual_gp_gbp: Number((arrGbp(summary) * (ACADEMY_GP_PCT / 100)).toFixed(2))
       },
       funnel: {
         trials_started_30d: summary.trial.started_30d,
