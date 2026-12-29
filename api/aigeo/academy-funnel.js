@@ -107,12 +107,23 @@ function monthlyTrialBuckets(trials) {
 // is what people actually mean by "Academy signups" — distinct from
 // "trials started", which is the top of the funnel. Surfaced on the
 // chart so the trial→paid bleed is unambiguous at a glance.
-function monthlyPaidBuckets(annuals, months) {
+function isInternalPaidSource(row) {
+  return String(row?.source || '') === 'internal_test_£0';
+}
+
+function monthlyPaidBuckets(annuals, months, paid = []) {
   const idx = new Map(months.map((b, i) => [b.month, i]));
   const firstStartByMember = new Map();
-  for (const a of annuals) {
-    if (!a.member_id || !a.annual_start_at) continue;
-    const t = new Date(a.annual_start_at).getTime();
+  const rows = (paid && paid.length) ? paid : (annuals || []).map((a) => ({
+    member_id: a.member_id,
+    paid_start_at: a.annual_start_at,
+    source: a.source
+  }));
+  for (const a of rows) {
+    if (isInternalPaidSource(a)) continue;
+    const start = a.paid_start_at || a.annual_start_at;
+    if (!a.member_id || !start) continue;
+    const t = new Date(start).getTime();
     const prev = firstStartByMember.get(a.member_id);
     if (prev == null || t < prev) firstStartByMember.set(a.member_id, t);
   }
@@ -187,7 +198,7 @@ function summariseNow(trials, annuals, events, paid = []) {
     total: new Set(trials.map(t => t.member_id).filter(Boolean)).size,
     converted_total: uniqMembers(trials, t => !!t.converted_at)
   };
-  const paidRows = paidRowsFrom(annuals, paid);
+  const paidRows = paidRowsFrom(annuals, paid).filter((row) => !isInternalPaidSource(row));
   const isOpen = (row) => !row.paid_end_at || new Date(row.paid_end_at).getTime() > now;
   const annual = {
     active_now: uniqMembers(annuals, a => !a.annual_end_at || new Date(a.annual_end_at).getTime() > now),
@@ -315,7 +326,7 @@ export default async function handler(req, res) {
     const data = await fetchData(supabase);
     const summary = summariseNow(data.trials, data.annuals, data.events, data.paid);
         const monthly = monthlyTrialBuckets(data.trials);
-        const monthlyPaid = monthlyPaidBuckets(data.annuals, monthly);
+        const monthlyPaid = monthlyPaidBuckets(data.annuals, monthly, data.paid);
         // Merge the paid-signup count onto each month so the dashboard
         // chart can render trials + paid side by side without making a
         // second API call. (Chart consumers can rely on m.new_paid being
