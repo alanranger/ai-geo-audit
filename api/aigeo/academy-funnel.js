@@ -34,6 +34,7 @@
 export const config = { runtime: 'nodejs' };
 
 import { createClient } from '@supabase/supabase-js';
+import { isAcademyInternalMember } from '../../lib/academy-internal-accounts.mjs';
 
 const ACADEMY_ANNUAL_FEE_GBP = 79;
 const ACADEMY_MONTHLY_FEE_GBP = 8.99;
@@ -108,7 +109,12 @@ function monthlyTrialBuckets(trials) {
 // "trials started", which is the top of the funnel. Surfaced on the
 // chart so the trial→paid bleed is unambiguous at a glance.
 function isInternalPaidSource(row) {
+  if (isAcademyInternalMember(row?.member_id)) return true;
   return String(row?.source || '') === 'internal_test_£0';
+}
+
+function dropInternalMembers(rows) {
+  return (rows || []).filter((row) => !isAcademyInternalMember(row.member_id));
 }
 
 function monthlyPaidBuckets(annuals, months, paid = []) {
@@ -324,9 +330,12 @@ export default async function handler(req, res) {
 
   try {
     const data = await fetchData(supabase);
-    const summary = summariseNow(data.trials, data.annuals, data.events, data.paid);
-        const monthly = monthlyTrialBuckets(data.trials);
-        const monthlyPaid = monthlyPaidBuckets(data.annuals, monthly, data.paid);
+    const trials = dropInternalMembers(data.trials);
+    const annuals = dropInternalMembers(data.annuals);
+    const paid = dropInternalMembers(data.paid);
+    const summary = summariseNow(trials, annuals, data.events, paid);
+        const monthly = monthlyTrialBuckets(trials);
+        const monthlyPaid = monthlyPaidBuckets(annuals, monthly, paid);
         // Merge the paid-signup count onto each month so the dashboard
         // chart can render trials + paid side by side without making a
         // second API call. (Chart consumers can rely on m.new_paid being

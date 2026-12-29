@@ -100,7 +100,30 @@ test('Academy 2×2 uses expiry_date / current_period_end in the next 30 days', (
     { plan_summary: { plan_type: 'annual', status: 'ACTIVE', is_paid: false, current_period_end: '2027-01-05' } }
   ];
   const c = academyHeadlineCounts(members, '2026-12-21');
-  assert.deepEqual(c, { trials_active: 2, trials_ending_30d: 1, annual_paid: 2, annual_renewing_30d: 1, complimentary: 1 });
+  assert.deepEqual(c, {
+    trials_active: 2,
+    trials_ending_30d: 1,
+    annual_paid: 2,
+    monthly_paid: 0,
+    annual_renewing_30d: 1,
+    monthly_renewing_30d: 0,
+    complimentary: 1
+  });
+});
+
+test('Academy headline drops the Hotmail test member id', () => {
+  const members = [
+    {
+      member_id: 'mem_cmjyljfkm0hxg0sntegon6ghi',
+      plan_summary: { plan_type: 'annual', status: 'ACTIVE', is_paid: true, current_period_end: '2027-01-10' }
+    },
+    {
+      member_id: 'mem_real_customer',
+      plan_summary: { plan_type: 'annual', status: 'ACTIVE', is_paid: true, current_period_end: '2027-06-01' }
+    }
+  ];
+  const c = academyHeadlineCounts(members, '2026-12-21');
+  assert.equal(c.annual_paid, 1);
 });
 
 test('hold is only sales/bookings: sheet > 8 days or revenue_sync fail', () => {
