@@ -105,6 +105,7 @@ test('Academy 2×2 uses expiry_date / current_period_end in the next 30 days', (
     trials_ending_30d: 1,
     annual_paid: 2,
     monthly_paid: 0,
+    paid_total: 2,
     annual_renewing_30d: 1,
     monthly_renewing_30d: 0,
     complimentary: 1
@@ -179,7 +180,7 @@ test('slim email is one column with 7 sections and no v7 headline strip', () => 
     week_start: '2026-12-21',
     sales_tab: { available: true, month: 12, mtd: 1000, month_target: 5000, ytd_actual: 40000, ytd_target: 50000, ytd_var: -10000, ytd_pct: -20, working_days_left: 8, per_day_needed: 200, working_days_elapsed: 14, working_days_month: 22, on_pace_visible: true, on_pace_for: 1571, categories: [{ label: 'Workshops', mtd: 100, target_month: 800, transfer: false }] },
     pipeline: { windows: [{ key: 'w0', rows: [{ name: 'Devon', date: '2026-12-28', booked: 2, cap: 6, taken: 200, due: 50, who: [{ name: 'Ann B' }] }], people: 2, events: 1, taken: 200 }], next90: { people: 2, events: 1 } },
-    academy: { trials_active: 6, trials_ending_30d: 6, annual_paid: 26, annual_renewing_30d: 4, complimentary: 2 },
+    academy: { trials_active: 6, trials_ending_30d: 6, annual_paid: 26, monthly_paid: 0, paid_total: 26, annual_renewing_30d: 4, complimentary: 2 },
     academy_front: { conv_mtd: 0 },
     week_sales: { count: 1, total: 149, items: [{ label: 'Beginners course', amount: 149, date: '11 Jan' }] },
     slim: { asOfYmd: '2026-12-21', ai_visits: { cur: 105, prev: 112, pct: (105 - 112) / 112, bookings: 0 }, voucher: { thisSeason: 400, lastSeason: 900 } },
