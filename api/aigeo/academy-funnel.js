@@ -34,7 +34,8 @@
 export const config = { runtime: 'nodejs' };
 
 import { createClient } from '@supabase/supabase-js';
-import { isAcademyInternalMember } from '../../lib/academy-internal-accounts.mjs';
+import { isAcademyInternalMember, loadInternalMemberIds } from '../../lib/academy-internal-accounts.mjs';
+import { fetchPaidMembersSummary } from '../../lib/academy-paid-headline.mjs';
 
 const ACADEMY_ANNUAL_FEE_GBP = 79;
 const ACADEMY_MONTHLY_FEE_GBP = 8.99;
@@ -108,13 +109,13 @@ function monthlyTrialBuckets(trials) {
 // is what people actually mean by "Academy signups" — distinct from
 // "trials started", which is the top of the funnel. Surfaced on the
 // chart so the trial→paid bleed is unambiguous at a glance.
-function isInternalPaidSource(row) {
-  if (isAcademyInternalMember(row?.member_id)) return true;
+function isInternalPaidSource(row, ids) {
+  if (isAcademyInternalMember(row?.member_id, ids)) return true;
   return String(row?.source || '') === 'internal_test_£0';
 }
 
-function dropInternalMembers(rows) {
-  return (rows || []).filter((row) => !isAcademyInternalMember(row.member_id));
+function dropInternalMembers(rows, ids) {
+  return (rows || []).filter((row) => !isAcademyInternalMember(row.member_id, ids));
 }
 
 function monthlyPaidBuckets(annuals, months, paid = []) {
@@ -330,10 +331,14 @@ export default async function handler(req, res) {
 
   try {
     const data = await fetchData(supabase);
-    const trials = dropInternalMembers(data.trials);
-    const annuals = dropInternalMembers(data.annuals);
-    const paid = dropInternalMembers(data.paid);
+    const ids = await loadInternalMemberIds(supabase);
+    const headline = await fetchPaidMembersSummary(supabase);
+    const trials = dropInternalMembers(data.trials, ids);
+    const annuals = dropInternalMembers(data.annuals, ids);
+    const paid = dropInternalMembers(data.paid, ids);
     const summary = summariseNow(trials, annuals, data.events, paid);
+    summary.annual.active_now = headline.annual;
+    summary.monthly.active_now = headline.monthly;
         const monthly = monthlyTrialBuckets(trials);
         const monthlyPaid = monthlyPaidBuckets(annuals, monthly, paid);
         // Merge the paid-signup count onto each month so the dashboard
@@ -351,9 +356,9 @@ export default async function handler(req, res) {
       academy_monthly_fee_gbp: ACADEMY_MONTHLY_FEE_GBP,
       academy_gp_pct: ACADEMY_GP_PCT,
       current: {
-        paying_members: (summary.annual.active_now || 0) + (summary.monthly.active_now || 0),
-        paying_annual: summary.annual.active_now,
-        paying_monthly: summary.monthly.active_now,
+        paying_members: headline.paid_total,
+        paying_annual: headline.annual,
+        paying_monthly: headline.monthly,
         active_trials: summary.trial.active_now,
         arr_gbp: arrGbp(summary),
         annual_gp_gbp: Number((arrGbp(summary) * (ACADEMY_GP_PCT / 100)).toFixed(2))
