@@ -204,15 +204,44 @@ function summariseNow(trials, annuals, events) {
 // Gap analysis: convert a "£X/yr profit shortfall" into the number of
 // extra Academy members needed, then back into trials/month required
 // at the observed trial-to-paid conversion rate.
+/** First paid start (annual or monthly) per member — used for new-paying windows. */
+function firstPaidStartByMember(annuals, paidHistory) {
+  const first = new Map();
+  for (const a of annuals || []) {
+    if (!a.member_id || !a.annual_start_at) continue;
+    if (a.source === INTERNAL_PAID_HISTORY_SOURCE) continue;
+    const t = new Date(a.annual_start_at).getTime();
+    const prev = first.get(a.member_id);
+    if (prev == null || t < prev) first.set(a.member_id, t);
+  }
+  for (const row of paidHistory || []) {
+    if (row.source === INTERNAL_PAID_HISTORY_SOURCE) continue;
+    if (row.plan_type !== 'monthly' || !row.member_id || !row.paid_start_at) continue;
+    const t = new Date(row.paid_start_at).getTime();
+    const prev = first.get(row.member_id);
+    if (prev == null || t < prev) first.set(row.member_id, t);
+  }
+  return first;
+}
+
+function countFirstPaidInWindow(firstMap, ms) {
+  const now = Date.now();
+  let n = 0;
+  firstMap.forEach((t) => {
+    if ((now - t) <= ms) n += 1;
+  });
+  return n;
+}
+
 /** GP per member = Academy GP (Booking Sheet, last 12 months) ÷ active paying members; list fee × GP% if unknown. */
-function gpPerMemberFor(summary, academyGpGbp) {
-  const active = summary.annual.active_now || 0;
+function gpPerMemberFor(activePayingMembers, academyGpGbp) {
+  const active = activePayingMembers || 0;
   if (academyGpGbp > 0 && active > 0) return academyGpGbp / active;
   return ACADEMY_ANNUAL_FEE_GBP * (ACADEMY_GP_PCT / 100);
 }
 
-function computeGapAnalysis(summary, annualGpGapGbp, academyGpGbp = 0) {
-  const gpPerMember = gpPerMemberFor(summary, academyGpGbp);
+function computeGapAnalysis(summary, annualGpGapGbp, academyGpGbp = 0, activePayingMembers = 0) {
+  const gpPerMember = gpPerMemberFor(activePayingMembers, academyGpGbp);
   const membersNeeded = annualGpGapGbp > 0
     ? Math.ceil(annualGpGapGbp / gpPerMember)
     : 0;
@@ -344,7 +373,13 @@ export default async function handler(req, res) {
         mergeMonthlyNewPaid(monthly, paidHistory, monthly);
     const payingMonthly = activePayingMonthly(paidHistory);
     const payingAnnual = summary.annual.active_now;
-    const gap = computeGapAnalysis(summary, gapGbp, academyGpGbp);
+    const payingMembers = payingAnnual + payingMonthly;
+    const ms30 = 30 * 86400 * 1000;
+    const ms90 = 90 * 86400 * 1000;
+    const firstPaid = firstPaidStartByMember(annuals, paidHistory);
+    const newPaying30d = countFirstPaidInWindow(firstPaid, ms30);
+    const newPaying90d = countFirstPaidInWindow(firstPaid, ms90);
+    const gap = computeGapAnalysis(summary, gapGbp, academyGpGbp, payingMembers);
     return send(res, 200, {
       configured: true,
       generated_at: new Date().toISOString(),
@@ -368,8 +403,8 @@ export default async function handler(req, res) {
         trials_started_90d: summary.trial.started_90d,
         trial_conversions_30d: summary.trial.converted_30d,
         trial_conversions_90d: summary.trial.converted_90d,
-        new_paying_30d: summary.annual.new_30d,
-        new_paying_90d: summary.annual.new_90d,
+        new_paying_30d: newPaying30d,
+        new_paying_90d: newPaying90d,
         direct_signups_30d: Math.max(0, summary.eventCounts.subscriptions_created_30d - summary.trial.converted_30d),
         direct_signups_90d: Math.max(0, summary.eventCounts.subscriptions_created_90d - summary.trial.converted_90d),
         cancellations_30d: summary.eventCounts.subscriptions_cancelled_30d,

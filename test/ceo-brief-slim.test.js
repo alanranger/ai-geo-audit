@@ -100,7 +100,16 @@ test('Academy 2×2 uses expiry_date / current_period_end in the next 30 days', (
     { plan_summary: { plan_type: 'annual', status: 'ACTIVE', is_paid: false, current_period_end: '2027-01-05' } }
   ];
   const c = academyHeadlineCounts(members, '2026-12-21');
-  assert.deepEqual(c, { trials_active: 2, trials_ending_30d: 1, annual_paid: 2, annual_renewing_30d: 1, complimentary: 1 });
+  assert.deepEqual(c, {
+    trials_active: 2,
+    trials_ending_30d: 1,
+    annual_paid: 2,
+    monthly_paid: 0,
+    paid_total: 2,
+    annual_renewing_30d: 1,
+    monthly_renewing_30d: 0,
+    complimentary: 1
+  });
 });
 
 test('hold is only sales/bookings: sheet > 8 days or revenue_sync fail', () => {
