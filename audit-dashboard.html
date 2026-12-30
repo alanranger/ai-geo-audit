@@ -9470,7 +9470,7 @@
             <div class="rf-academy-kpis" id="rf-academy-kpis"></div>
             <div class="rf-academy-funnel-row">
               <div class="rf-academy-chart" id="rf-academy-chart-host">
-                <div class="rf-academy-chart-title">Top-of-funnel: free trials started per month vs new PAID members (since Jan 2026 model switch). Big bar = trial signups; pill below = how many became paying customers.</div>
+                <div class="rf-academy-chart-title">Top-of-funnel: free trials started per month vs Trial → paid (annual + monthly, since Jan 2026 model switch). Big bar = trial signups; pill below = new Paid Academy members that month.</div>
                 <div class="rf-academy-bars" id="rf-academy-bars"></div>
                 <div class="rf-academy-chart-foot" id="rf-academy-chart-foot"></div>
               </div>
@@ -91649,7 +91649,7 @@ Confidence: ${c}`;
         }
         const a = body?.academy || {};
         debugLog(
-          `[Global Run] [Academy refresh] OK — trials ${a.current_trials ?? '—'} / ${a.current_annual ?? 0} annual + ${a.current_monthly ?? 0} monthly · active 7d ${a.active_users_7d ?? '—'}`,
+          `[Global Run] [Academy refresh] OK — trials ${a.current_trials ?? '—'} · ${a.current_paid ?? ((Number(a.current_annual) || 0) + (Number(a.current_monthly) || 0))} Paid Academy members (${a.current_annual ?? '—'} annual · ${a.current_monthly ?? '—'} monthly) · active 7d ${a.active_users_7d ?? '—'}`,
           'success'
         );
         return body;
@@ -107311,10 +107311,10 @@ Confidence: ${c}`;
       const convPct = f.trials_started_90d > 0 ? Math.round((f.trial_conversions_90d / f.trials_started_90d) * 1000) / 10 : 0;
       const convRag = convPct >= 10 ? 'up' : (convPct >= 5 ? null : 'down');
       host.innerHTML = [
-        rfAcademyKpiTile('Active paying members', c.paying_members || 0, `${c.paying_annual || 0} annual + ${c.paying_monthly || 0} monthly · ARR £${rfFmtNum(Math.round(c.arr_gbp || 0))} · GP £${rfFmtNum(Math.round(c.annual_gp_gbp || 0))}/yr`),
+        rfAcademyKpiTile('Paid Academy members', c.paying_members || 0, `${c.paying_annual || 0} annual · ${c.paying_monthly || 0} monthly · ARR £${rfFmtNum(Math.round(c.arr_gbp || 0))} · GP £${rfFmtNum(Math.round(c.annual_gp_gbp || 0))}/yr`),
         rfAcademyKpiTile('Active trials right now', c.active_trials || 0, `${f.trials_started_30d || 0} started in last 30d${trialTrend === 'down' ? ' — top-of-funnel is shrinking' : ''}`, trialTrend),
         rfAcademyKpiTile('Trial → paid (90d)', `${convPct.toFixed(1)}%`, `${f.trial_conversions_90d || 0} of ${f.trials_started_90d || 0} trials · ${convRag === 'up' ? 'above 10% benchmark' : (convRag === 'down' ? 'below 5% — fix the trial' : 'close to 5-10% baseline')}`, convRag),
-        rfAcademyKpiTile('New paying (90d)', f.new_paying_90d || 0, `${f.direct_signups_90d || 0} direct (skip-trial) · ${f.cancellations_90d || 0} cancelled · ${f.invoice_failures_90d || 0} failed payments`, (f.cancellations_90d || 0) > 2 ? 'down' : null)
+        rfAcademyKpiTile('Trial → paid (90d, new)', f.new_paying_90d || 0, `${f.direct_signups_90d || 0} direct (skip-trial) · annual + monthly · ${f.cancellations_90d || 0} cancelled · ${f.invoice_failures_90d || 0} failed payments`, (f.cancellations_90d || 0) > 2 ? 'down' : null)
       ].join('');
     }
     // CSS-grid based bar chart. Bars are HTML elements that scale with

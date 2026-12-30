@@ -178,19 +178,20 @@ function summariseNow(trials, annuals, events, paid = []) {
     return seen.size;
   };
 
-  // First-ever annual_start_at per member, so "new paying" only counts
-  // truly new customers — renewals (member's 2nd / 3rd annual_start) are
-  // retention events, not new paying.
-  const firstAnnualStart = new Map();
-  for (const a of annuals) {
-    if (!a.member_id || !a.annual_start_at) continue;
-    const t = new Date(a.annual_start_at).getTime();
-    const prev = firstAnnualStart.get(a.member_id);
-    if (prev == null || t < prev) firstAnnualStart.set(a.member_id, t);
+  // First-ever paid start per member (annual or monthly). Renewals are
+  // retention, not new Paid Academy members.
+  const paidRows = paidRowsFrom(annuals, paid).filter((row) => !isInternalPaidSource(row));
+  const firstPaidStart = new Map();
+  for (const a of paidRows) {
+    const start = a.paid_start_at || a.annual_start_at;
+    if (!a.member_id || !start) continue;
+    const t = new Date(start).getTime();
+    const prev = firstPaidStart.get(a.member_id);
+    if (prev == null || t < prev) firstPaidStart.set(a.member_id, t);
   }
   let newMembers30 = 0;
   let newMembers90 = 0;
-  firstAnnualStart.forEach(t => {
+  firstPaidStart.forEach(t => {
     if ((now - t) <= ms30) newMembers30 += 1;
     if ((now - t) <= ms90) newMembers90 += 1;
   });
@@ -204,13 +205,12 @@ function summariseNow(trials, annuals, events, paid = []) {
     total: new Set(trials.map(t => t.member_id).filter(Boolean)).size,
     converted_total: uniqMembers(trials, t => !!t.converted_at)
   };
-  const paidRows = paidRowsFrom(annuals, paid).filter((row) => !isInternalPaidSource(row));
   const isOpen = (row) => !row.paid_end_at || new Date(row.paid_end_at).getTime() > now;
   const annual = {
     active_now: uniqMembers(annuals, a => !a.annual_end_at || new Date(a.annual_end_at).getTime() > now),
     new_30d: newMembers30,
     new_90d: newMembers90,
-    total: firstAnnualStart.size
+    total: firstPaidStart.size
   };
   const monthly = {
     active_now: uniqMembers(paidRows.filter((p) => p.plan_type === 'monthly'), isOpen)

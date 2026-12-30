@@ -302,7 +302,7 @@ function strategyTiles(j) {
     money_this_month: { title: get('money-this-month').title, ...get('money-this-month').numbers, headline: get('money-this-month').headline },
     money_next_3: { title: get('money-next-3').title, ...get('money-next-3').numbers, month_split: get('money-next-3').comparison },
     mix_returning: returningTile(get('mix-returning')),
-    mix_academy: { paying: acad.headline?.value, trials: rowOf(acad, /Free trials/), new_paying: rowOf(acad, /New paying/) }
+    mix_academy: { paying: acad.headline?.value, trials: rowOf(acad, /Free trials/), new_paying: rowOf(acad, /New Paid Academy members/) }
   };
 }
 
