@@ -32,8 +32,9 @@ test('tile 6: two bars (approved solid, drafts hatched), zero segments hidden bu
 
 test('tile 9: the denominator line fills from the client-health summary (the slim summary, not the panel)', () => {
   const summary = { can_email: 673, can_email_people: 669, owner_addresses: 3, organisations: 1, gap: 0, recent_not_eligible: { total: 0 } };
-  const t = tiles().tileAudience({ identity: { subscribed_unsuppressed: 673 }, runs: {} }, { state: 'ok', data: summary });
+  const t = tiles().tileAudience({ identity: { subscribed_unsuppressed: 673, academy_soft_optin: 276 }, runs: {} }, { state: 'ok', data: summary });
   assert.match(t.lines[0], /= 669 people \+ 3 own addresses \+ 1 organisation</);
+  assert.equal(t.lines[1], 'Academy soft opt-in: 276');
   assert.ok(!/…/.test(t.lines[0]));
 });
 
