@@ -34557,8 +34557,13 @@
       const meta = document.getElementById('config-integrity-panel-meta');
       if (!panel) return;
       const data = payload?.data || {};
+      const incomingAt = Date.parse(String(data.latestRun?.run_at || '')) || 0;
+      const shownAt = Number(window.__configIntegrityRenderedAt || 0);
+      if (shownAt && incomingAt && incomingAt < shownAt) return;
+      if (incomingAt) window.__configIntegrityRenderedAt = incomingAt;
       const findings = Array.isArray(data.findings) ? data.findings : [];
-      const stats = data.stats || {};
+      const structuralN = findings.filter((f) => [1, 4, 6].includes(Number(f.check))).length;
+      const advisoryN = Math.max(0, findings.length - structuralN);
       const runAt = data.latestRun?.run_at;
       if (meta) {
         meta.textContent = runAt
@@ -34745,8 +34750,8 @@
         groupsHtml +
         '</table></div>' +
         '<div style="margin-top:0.5rem; font-size:0.78rem; color:#666;">' +
-        'Structural (checks 1,4,6): ' + Number(stats.structuralCount || 0) +
-        ' · Advisory: ' + Number(stats.advisoryCount || 0) +
+        'Structural (checks 1,4,6): ' + structuralN +
+        ' · Advisory: ' + advisoryN +
         ' · full meaning is on each Action cell tooltip' +
         '</div>';
 
@@ -35068,16 +35073,29 @@
       return json;
     }
 
+    let configIntegrityFetchSeq = 0;
+
     async function refreshConfigIntegrityUI(options = {}) {
+      const seq = ++configIntegrityFetchSeq;
       try {
         const payload = await fetchConfigIntegritySummary(options);
+        if (seq !== configIntegrityFetchSeq) return payload;
         const data = payload?.data || {};
-        const count = Number(data.stats?.findingCount ?? (data.findings || []).length ?? 0);
-        renderConfigIntegrityChip(data.chipRag || 'green', count);
-        renderConfigIntegrityPanel(payload);
+        const findings = Array.isArray(data.findings) ? data.findings : [];
+        const count = findings.length;
         window.__configIntegrityLatest = payload;
+        renderConfigIntegrityChip(data.chipRag || 'green', count);
+        try {
+          renderConfigIntegrityPanel(payload);
+        } catch (panelErr) {
+          const panel = document.getElementById('config-integrity-panel-body');
+          if (panel) {
+            panel.innerHTML = `<p style="margin:0.5rem 0 0; color:#b45309;">Could not render findings table: ${escapeHtml(panelErr?.message || 'Unknown error')}</p>`;
+          }
+        }
         return payload;
       } catch (err) {
+        if (seq !== configIntegrityFetchSeq) return null;
         renderConfigIntegrityChip('amber', 0);
         const panel = document.getElementById('config-integrity-panel-body');
         if (panel) {
@@ -35135,7 +35153,7 @@
         chip.addEventListener('click', () => {
           panel.classList.toggle('is-open');
           layoutConfigIntegrityPanelFullWidth();
-          if (panel.classList.contains('is-open') && !window.__configIntegrityLatest) {
+          if (panel.classList.contains('is-open')) {
             void refreshConfigIntegrityUI();
           }
         });

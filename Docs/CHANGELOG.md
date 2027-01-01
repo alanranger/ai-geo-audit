@@ -2,6 +2,14 @@
 
 All notable changes to the AI GEO Audit Dashboard project will be documented in this file.
 
+## [2027-01-01] - Keyword & config table uses the same latest run as the chip
+
+**Problem:** Chip could show AMBER (23) from the latest `config_integrity_runs` row while the open findings table still showed All (42) / Structural 1 from an earlier run. Opening the panel skipped refetch when `__configIntegrityLatest` was already set; a later chip update that threw in panel render left the old table in the DOM.
+
+**Change:** Chip count is `findings.length` of the payload being rendered. Opening the panel always GETs the latest run. In-flight older fetches cannot overwrite a newer run. Payload formatter forces `stats.findingCount` to match the findings array.
+
+**Tests:** `test/config-integrity-payload-matches-table.test.js`
+
 ## [2027-01-01] - Sales £ targets come from the Booking Sheet (Q0101)
 
 **Problem:** Strategy / brief / funnel showed Jan 2027 as £5,662 (GP survival ÷ mix × weighting). The Booking Sheet Sales 2027 tab is £5,770.64 (round £5,771). Two figures for the same target.
