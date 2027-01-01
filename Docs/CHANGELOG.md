@@ -10,6 +10,10 @@ All notable changes to the AI GEO Audit Dashboard project will be documented in 
 
 **Tests:** `test/config-integrity-payload-matches-table.test.js`
 
+Check 2 (tracked vs LOCKED) now reads the Traditional SEO override keyword when present, so saving a page’s target keyword actually clears the cannibal instead of leaving the stale `pages_master` value.
+
+**Tests:** `test/check-2-override-keyword.test.js`
+
 ## [2027-01-01] - Sales £ targets come from the Booking Sheet (Q0101)
 
 **Problem:** Strategy / brief / funnel showed Jan 2027 as £5,662 (GP survival ÷ mix × weighting). The Booking Sheet Sales 2027 tab is £5,770.64 (round £5,771). Two figures for the same target.
