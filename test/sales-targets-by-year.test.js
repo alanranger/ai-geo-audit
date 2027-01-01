@@ -68,9 +68,11 @@ test('service mix: a 2026 month reads the 2026 row even when the 2027 row is new
 const BIZ = { source: 'business_targets', survival_gp_monthly: 3700, survival_gp_annual: 44400, stretch1_gp_monthly: 4000, stretch1_gp_annual: 48000, stretch2_gp_monthly: 4700, stretch2_gp_annual: 56400, effective_from: '2026-11-12' };
 const RATES = { 1: 0.9, 2: 0.75, 3: 0.35, 6: 0.95, 7: 0.95, 10: 0.99, 11: 0.9, 12: 0.99 };
 const gpRows = (year) => Object.entries(RATES).map(([o, r]) => ({ year, category_order: Number(o), gp_rate: r }));
+const M2027 = [5770.64, 4400.62, 3248.35, 5110.48, 3116.38, 7869.63, 5351.73, 2061.31, 6991.38, 4417.90, 5883.75, 7577.82];
+const M2026 = W2026.map((w) => 58556 * w);
 const SALES_ROWS = [
-  { year: 2027, weighting: W2027, category_targets: CATS_2027, category_labels: {} },
-  { year: 2026, weighting: W2026, category_targets: CATS_2026, category_labels: {} }
+  { year: 2027, weighting: W2027, category_targets: CATS_2027, category_labels: {}, monthly_target: M2027, annual_target: 61799.99 },
+  { year: 2026, weighting: W2026, category_targets: CATS_2026, category_labels: {}, monthly_target: M2026, annual_target: 58556 }
 ];
 const master = (iso) => assembleTargetsMaster({ biz: BIZ, salesRows: SALES_ROWS, gpRows: [...gpRows(2026), ...gpRows(2027)], asOf: new Date(iso) });
 
@@ -81,7 +83,8 @@ test('master: this year from its own row; by_year holds last / this / next year,
   assert.equal(nov.by_year[2027].pattern_year, 2027);
   assert.deepEqual(nov.by_year[2027].gp_survival, seasonalMonthly(44400, W2027));
   assert.deepEqual(nov.by_year[2026].gp_survival, nov.seasonal.survival);
-  assert.deepEqual(nov.by_year[2026].sales_survival, nov.revenue_equivalent.survival_monthly);
+  assert.deepEqual(nov.by_year[2026].sales_survival, M2026.map((v) => Math.round(v)));
+  assert.notDeepEqual(nov.by_year[2026].sales_survival, nov.revenue_equivalent.survival_monthly);
   assert.notDeepEqual(nov.by_year[2027].sales_survival, nov.by_year[2026].sales_survival);
   const jan = master('2027-01-15T12:00:00Z');
   assert.deepEqual(jan.seasonal.weighting, W2027, 'in 2027 the Survival Cockpit / brief read the 2027 row');
@@ -96,7 +99,17 @@ test('a Dec 2026 → Feb 2027 window mixes the two years (sales gap, next-3-mont
   const got = months.map((mm) => monthSalesTarget(byYear, mm));
   assert.deepEqual(got, [nov.by_year[2026].sales_survival[11], nov.by_year[2027].sales_survival[0], nov.by_year[2027].sales_survival[1]]);
   assert.deepEqual(months.map((mm) => monthTargetsFor(nov, mm.y, mm.m).sales), got, 'money tile helper agrees with the sales gap');
-  assert.equal(monthSalesTarget(nov.revenue_equivalent.survival_monthly, months[1]), nov.by_year[2026].sales_survival[0], 'the old one-list form still works');
+  assert.equal(monthSalesTarget(nov.by_year[2026].sales_survival, months[1]), nov.by_year[2026].sales_survival[0], 'the old one-list form still works');
+});
+
+test('Jan 2027 sales target is the Booking Sheet figure, rounded, not GP-derived revenue', () => {
+  const jan = master('2027-01-15T12:00:00Z');
+  assert.equal(jan.by_year[2027].sales_survival[0], 5771);
+  assert.equal(jan.by_year[2027].sales_annual, 61800);
+  assert.equal(jan.by_year[2028].sales_missing, true);
+  assert.equal(monthTargetsFor(jan, 2028, 1).sales_missing, true);
+  assert.equal(monthTargetsFor(jan, 2027, 1).sales, 5771);
+  assert.notEqual(jan.by_year[2027].sales_survival[0], jan.revenue_equivalent.survival_monthly[0]);
 });
 
 test('Revenue / Strategy GP chart: each month weighted by its own year; years outside the range use the nearest', () => {

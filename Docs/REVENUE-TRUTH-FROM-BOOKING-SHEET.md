@@ -204,6 +204,7 @@ The `booking_sheet` source rows currently in Supabase represent only **43%** of 
 ## 8. Explicit guard-rails for downstream code (do not violate)
 
 1. **The Booking Sheet `Sales YYYY` row 18 "Totals" is the single source of truth for total revenue.** Nothing else.
+1a. **Sales £ targets** (monthly, annual, category) are the Booking Sheet `Sales YYYY` tab as imported into `booking_sheet_sales_targets` (`monthly_target`, `annual_target`, `category_targets`). They are not recomputed from Targets-panel GP ÷ mix. Survival GP (£3,700/mo) is the profit line. A year with no Sales YYYY row shows "No target set for YYYY — add it in the Booking Sheet Sales YYYY tab" — no silent calculated fallback.
 2. **The Squarespace Orders API** is for transaction-level **detail only**: order ids, product names, dates, customer email, line items, refunds. **It must never be summed with the Booking Sheet total.**
 3. **The Stripe API** is for transaction-level **detail only**: charge ids, payment method, Acuity appointment metadata, subscription identifiers. **It must never be summed with the Booking Sheet total.**
 4. There is **no de-duplication key** that joins SQ orders, Stripe charges and Booking Sheet rows at the transaction level. Any code that attempts to "merge then de-dup" these three sources is wrong by design — the data to do it doesn't exist.
