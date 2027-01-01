@@ -63,6 +63,7 @@ import { loadRevenueStreamGscRoles } from '../../lib/revenue-stream-gsc-roles.js
 import { applyPageVisibilityLossPolicyGuard } from '../../lib/page-indexability-policy.js';
 import { parseIncludeJlr } from '../../lib/parse-include-jlr.mjs';
 import { selectAllPaged } from '../../lib/supabase-paged.js';
+import { slotYearMap } from '../../lib/operating-calendar.mjs';
 
 const SITE_ORIGIN = 'https://www.alanranger.com';
 const GSC_FIRST_DAY = '2025-01-13';
@@ -1225,19 +1226,20 @@ const RESIDENTIAL_SATELLITE_SLUG_RE =
 function buildTierReconciliation(tierRollup, bookingRevenue) {
   const perTier = {};
   const sums = sumBookingNonJlrByYear(bookingRevenue?.byTier);
+  const slots = slotYearMap();
   for (const key of TIER_ORDER) {
     const def = TIER_DEFINITIONS[key];
     const yearMap = bookingRevenue?.byTier?.get(key);
     perTier[key] = {
       label: def.label,
-      y2024: pickYear(yearMap, 2024).non_jlr,
-      y2025: pickYear(yearMap, 2025).non_jlr,
-      y2026_ytd: pickYear(yearMap, 2026).non_jlr
+      y2024: pickYear(yearMap, slots.y2024).non_jlr,
+      y2025: pickYear(yearMap, slots.y2025).non_jlr,
+      y2026_ytd: pickYear(yearMap, slots.y2026_ytd).non_jlr
     };
   }
   // Live comparator: every non-JLR Booking Sheet transaction of the year (tiered or not).
   const all = bookingRevenue?.allNonJlr || new Map();
-  const live = { y2024: round2(all.get(2024) || 0), y2025: round2(all.get(2025) || 0), y2026_ytd: round2(all.get(2026) || 0) };
+  const live = { y2024: round2(all.get(slots.y2024) || 0), y2025: round2(all.get(slots.y2025) || 0), y2026_ytd: round2(all.get(slots.y2026_ytd) || 0) };
   const delta = {
     y2024: round2(sums.y2024 - live.y2024),
     y2025: round2(sums.y2025 - live.y2025),
@@ -1261,12 +1263,13 @@ function pennyMatch(actual, expected) {
 
 function sumBookingNonJlrByYear(byTier) {
   const sums = { y2024: 0, y2025: 0, y2026_ytd: 0 };
+  const slots = slotYearMap();
   if (!byTier) return sums;
   for (const yearMap of byTier.values()) {
     for (const [y, cell] of yearMap) {
-      if (y === 2024) sums.y2024 += cell.non_jlr || 0;
-      else if (y === 2025) sums.y2025 += cell.non_jlr || 0;
-      else if (y === 2026) sums.y2026_ytd += cell.non_jlr || 0;
+      if (y === slots.y2024) sums.y2024 += cell.non_jlr || 0;
+      else if (y === slots.y2025) sums.y2025 += cell.non_jlr || 0;
+      else if (y === slots.y2026_ytd) sums.y2026_ytd += cell.non_jlr || 0;
     }
   }
   sums.y2024 = round2(sums.y2024);
@@ -1355,10 +1358,11 @@ function buildTierRow({ tierKey, diagnostics, bookingRevenue, gscWindow, include
 function tierRevenueTrend(yearMap) {
   const empty = { y2024: zeroRev(), y2025: zeroRev(), y2026_ytd: zeroRev() };
   if (!yearMap) return empty;
+  const slots = slotYearMap();
   return {
-    y2024:     pickYear(yearMap, 2024),
-    y2025:     pickYear(yearMap, 2025),
-    y2026_ytd: pickYear(yearMap, 2026)
+    y2024:     pickYear(yearMap, slots.y2024),
+    y2025:     pickYear(yearMap, slots.y2025),
+    y2026_ytd: pickYear(yearMap, slots.y2026_ytd)
   };
 }
 
