@@ -6,6 +6,8 @@
 
 **British English used throughout. All money in GBP.**
 
+**Sales targets (1 Jan 2027):** Every £ sales target in the app (Strategy sales gap, Revenue Truth, Pipeline & Funnel, Monday brief) reads `booking_sheet_sales_targets.monthly_target`, `annual_target` and `category_targets` for that calendar year. GP survival/stretch (£3,700/mo bills line, seasonal weighting) stays in `business_targets` / `lib/targets-master.mjs` and is labelled separately. No recomputing sales £ from weighting alone.
+
 ---
 
 ## Phase L1 correction — three tier systems, not one

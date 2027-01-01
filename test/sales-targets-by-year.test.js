@@ -68,9 +68,11 @@ test('service mix: a 2026 month reads the 2026 row even when the 2027 row is new
 const BIZ = { source: 'business_targets', survival_gp_monthly: 3700, survival_gp_annual: 44400, stretch1_gp_monthly: 4000, stretch1_gp_annual: 48000, stretch2_gp_monthly: 4700, stretch2_gp_annual: 56400, effective_from: '2026-11-12' };
 const RATES = { 1: 0.9, 2: 0.75, 3: 0.35, 6: 0.95, 7: 0.95, 10: 0.99, 11: 0.9, 12: 0.99 };
 const gpRows = (year) => Object.entries(RATES).map(([o, r]) => ({ year, category_order: Number(o), gp_rate: r }));
+const monthly2027 = W2027.map((w) => Math.round(61860 * w * 100) / 100);
+const monthly2026 = W2026.map((w) => Math.round(58556 * w * 100) / 100);
 const SALES_ROWS = [
-  { year: 2027, weighting: W2027, category_targets: CATS_2027, category_labels: {} },
-  { year: 2026, weighting: W2026, category_targets: CATS_2026, category_labels: {} }
+  { year: 2027, weighting: W2027, category_targets: CATS_2027, category_labels: {}, monthly_target: monthly2027, annual_target: 61860 },
+  { year: 2026, weighting: W2026, category_targets: CATS_2026, category_labels: {}, monthly_target: monthly2026, annual_target: 58556 }
 ];
 const master = (iso) => assembleTargetsMaster({ biz: BIZ, salesRows: SALES_ROWS, gpRows: [...gpRows(2026), ...gpRows(2027)], asOf: new Date(iso) });
 
