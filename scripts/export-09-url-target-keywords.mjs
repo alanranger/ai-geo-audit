@@ -9,7 +9,8 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { createClient } from '@supabase/supabase-js';
 import { loadLocalSupabaseEnv, isLegacyJwt } from '../lib/load-local-supabase-env.mjs';
-import { buildCsv09Body, loadLocked } from '../lib/configIntegrity/checks.mjs';
+import { buildCsv09Body } from '../lib/configIntegrity/checks.mjs';
+import { buildIntegrityContext } from '../lib/configIntegrity/runIntegrityCheck.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const env = loadLocalSupabaseEnv(root);
@@ -54,7 +55,8 @@ async function fetchAll() {
 }
 
 const master = await fetchAll();
-const body = buildCsv09Body(master, loadLocked());
+const ctx = await buildIntegrityContext({ supabase: sb });
+const body = buildCsv09Body(master, ctx.lockedByKw);
 
 const byClass = master.reduce((a, r) => {
   const c = r.target_class || 'null';

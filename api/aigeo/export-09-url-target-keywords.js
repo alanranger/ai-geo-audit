@@ -5,7 +5,7 @@
 export const config = { runtime: 'nodejs', maxDuration: 60 };
 
 import { buildIntegrityContext, runIntegrityCheck } from '../../lib/configIntegrity/runIntegrityCheck.mjs';
-import { buildCsv09Body, loadLocked } from '../../lib/configIntegrity/checks.mjs';
+import { buildCsv09Body } from '../../lib/configIntegrity/checks.mjs';
 import { commitCsv09 } from '../../lib/commit-09-csv.mjs';
 
 const send = (res, status, body, headers = {}) => {
@@ -18,9 +18,9 @@ const send = (res, status, body, headers = {}) => {
 
 async function buildCsv(propertyUrl) {
   const ctx = await buildIntegrityContext({ propertyUrl });
-  const lockedByKw = loadLocked();
+  const lockedByKw = ctx.lockedByKw;
   const csv = buildCsv09Body(ctx.overrides || [], lockedByKw);
-  return { csv, rows: (ctx.overrides || []).length, lockedCount: lockedByKw.size };
+  return { csv, rows: (ctx.overrides || []).length, lockedCount: lockedByKw?.size || 0 };
 }
 
 export default async function handler(req, res) {

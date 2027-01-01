@@ -149,10 +149,11 @@ async function handlePost(req, res, supabase) {
     rankingSync = { error: String(err?.message || err) };
   }
   try {
-    const { buildCsv09Body, loadLocked } = await import('../../lib/configIntegrity/checks.mjs');
+    const { buildCsv09Body } = await import('../../lib/configIntegrity/checks.mjs');
     const { commitCsv09 } = await import('../../lib/commit-09-csv.mjs');
-    const { runIntegrityCheck } = await import('../../lib/configIntegrity/runIntegrityCheck.mjs');
-    const csv = buildCsv09Body(data || [], loadLocked());
+    const { buildIntegrityContext, runIntegrityCheck } = await import('../../lib/configIntegrity/runIntegrityCheck.mjs');
+    const ctx = await buildIntegrityContext({ propertyUrl });
+    const csv = buildCsv09Body(data || [], ctx.lockedByKw);
     csv09 = await commitCsv09(csv, 'chore(seo): save 09-url-target-keywords.csv after keyword override');
     await runIntegrityCheck({ persist: true, csv09Disk: csv, runSource: 'override-09-commit' });
   } catch (err) {
