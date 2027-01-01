@@ -95,7 +95,7 @@ test('Cockpit YTD target is the Booking Sheet YTD Targ (full current month, not 
   assert.equal(sheetYtdTarget(cats, [12], w, dec), 3000);
   assert.equal(sheetYtdTarget(cats, [4, 5, 8, 9], w, dec), -204);
   assert.equal(sheetYtdTarget(cats, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], w, dec), 58556);
-  assert.equal(sheetYtdTarget(cats, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], w, 10), 53280);
+  assert.equal(sheetYtdTarget(cats, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], w, 10), 53676);
 });
 
 test('Where we are now defaults to Revenue, not GP', () => {

@@ -2,6 +2,14 @@
 
 All notable changes to the AI GEO Audit Dashboard project will be documented in this file.
 
+## [2027-01-01] - Sales £ targets come from the Booking Sheet (Q0101)
+
+**Problem:** Strategy / brief / funnel showed Jan 2027 as £5,662 (GP survival ÷ mix × weighting). The Booking Sheet Sales 2027 tab is £5,770.64 (round £5,771). Two figures for the same target.
+
+**Change:** `booking_sheet_sales_targets.monthly_target` / `annual_target` / `category_targets` are the sales £ master. `revenue_equivalent` stays as "sales needed for survival GP", not the sales target. Missing year: "No target set for YYYY — add it in the Booking Sheet Sales YYYY tab". Labels: **Sales target (Booking Sheet)** vs **Survival GP £3,700/mo**.
+
+**Tests:** `test/sales-targets-by-year.test.js`, `test/ceo-brief-redesign.test.js`
+
 ## [2026-12-21] - Monday Full Refresh no longer self-chains (Q1115 508)
 
 **Problem:** Q1825 `enqueueMondayChain` fetched `/api/cron/ceo-weekly-full-refresh` from inside the running function (`waitUntil`). Vercel stacked `iad1` hops and returned **508 INFINITE_LOOP_DETECTED** in ~20ms. 21 Dec: `schema_qa`, `trad_seo_render`, `trad_seo_broken_links` never ran; ranking `gap_fill` retries 508’d; sense-check held the brief.

@@ -39,11 +39,11 @@ const TARGETS = {
   category_labels: { 1: '1. Courses/masterclasses', 2: '2. Workshops Non Residential', 3: '3. Workshops Residential', 7: '7. 1-2-1', 11: '11 Commissions', 12: '12. Academy', 6: '6. Mentoring', 10: '10. Prints & Royalties' }
 };
 
-test('Sales tab: category YTD target = J × 12 × Σ weighting to this month (courses −£3,839, −53%)', () => {
+test('Sales tab: category monthly = column J; YTD = J × months elapsed', () => {
   const s = buildSalesTab({ targets: TARGETS, monthRows: [{ month: 10, category_order: 1, revenue_amount: 3440 }], gpRates: { 1: 0.9 }, asOfYmd: '2026-11-02' });
   const c = s.categories.find((x) => x.label === 'Courses/masterclasses');
-  assert.equal(c.ytd_var, -3839);
-  assert.equal(c.ytd_pct, -53);
+  assert.equal(c.target_month, 667);
+  assert.equal(c.target_flat, 667);
   assert.equal(s.month_target, 5850);
   assert.equal(s.working_days_left, 20);
   assert.equal(s.per_day_needed, 293);
@@ -173,10 +173,10 @@ test('17.14b: booked >= places is "Full" (over-subscribed is fine)', () => {
   assert.equal(fillLabel(4, 4), 'Full');
 });
 
-test('17.13: Nov target column = J × 12 × Nov weighting and sums to the seasonal £5,850', () => {
+test('17.13: Nov target column = column J as written; month total is monthly_target', () => {
   const s = buildSalesTab({ targets: TARGETS, monthRows: [], gpRates: {}, asOfYmd: '2026-11-02' });
-  assert.equal(s.categories.reduce((a, c) => a + c.target_month, 0), 5850);
-  assert.equal(s.categories.find((c) => c.label === 'Courses/masterclasses').target_month, 799);
+  assert.equal(s.month_target, 5850);
+  assert.equal(s.categories.find((c) => c.label === 'Courses/masterclasses').target_month, 667);
 });
 
 test('17.5/6: a changed basis withholds the delta and the gate labels it; same-basis implausible swing holds', () => {
@@ -245,12 +245,12 @@ test('Sales tab: vouchers / Pick n Mix are cash in vs Inc target, transfers on t
   ];
   const s = buildSalesTab({ targets: TARGETS, monthRows: rows, gpRates: {}, asOfYmd: '2026-11-02' });
   const gv = s.categories.find((c) => c.label === 'Gift Vouchers (cash in)');
-  assert.equal(gv.target_month, 100);
+  assert.equal(gv.target_month, 83);
   assert.ok(gv.target_month > 0);
   const transfers = s.categories.filter((c) => c.transfer);
   assert.equal(transfers.length, 2);
   assert.ok(transfers.every((t) => t.ytd_pct == null && t.target_month < 0));
-  assert.equal(s.categories.reduce((a, c) => a + c.target_month, 0), 5850);
+  assert.equal(s.month_target, 5850);
   assert.equal(s.ytd_actual, 1165 - 745 + 286 - 1020);
   const html = renderCeoWeeklyHtml({ generated_at: '2026-11-02T14:42:00Z', strategy: { error: 'x' }, section_g: { error: 'x' }, sales_tab: s });
   assert.doesNotMatch(html, /redeemed into event categories \(bookkeeping transfer\)/);
