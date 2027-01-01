@@ -2,6 +2,14 @@
 
 All notable changes to the AI GEO Audit Dashboard project will be documented in this file.
 
+## [2027-01-01] - Drop Zoom leftover without wiping Academy LOCKED; git LOCKED = 95
+
+**Problem:** Keep/Drop **Drop** deleted the keyword from runtime LOCKED. "photography lessons online" is LOCKED to Academy, so Drop on the Zoom leftover would have wiped that mapping. Runtime LOCKED was 95 after the Zoom retarget (`1-2-1 photography lessons online`) while git LOCKED files stayed 94.
+
+**Change:** Drop only removes a LOCKED row when `target_page` is the orphan’s `from_page`. Git LOCKED files (v15 JSON/CSV copies) now include `1-2-1 photography lessons online` → `/photography-lessons-online-121`. Runtime merge SoT for checks and Ranking & AI.
+
+**Tests:** `test/orphan-drop-keeps-other-page.test.js`
+
 ## [2027-01-01] - Keyword & config table uses the same latest run as the chip
 
 **Problem:** Chip could show AMBER (23) from the latest `config_integrity_runs` row while the open findings table still showed All (42) / Structural 1 from an earlier run. Opening the panel skipped refetch when `__configIntegrityLatest` was already set; a later chip update that threw in panel render left the old table in the DOM.
