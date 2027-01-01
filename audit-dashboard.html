@@ -225,14 +225,14 @@
   <script src="/lib/marketing-tab.js?v=pc-20261118a"></script>
 <script src="/lib/marketing-sync-run.js?v=pc-20261118a"></script>
 <script src="/lib/ops-reminders-strip.js?v=ops-20261112a"></script>
-  <script src="/lib/marketing-schedule-model.js?v=q1229-20261229"></script>
+  <script src="/lib/marketing-schedule-model.js?v=q2115-20261214a"></script>
   <script src="/lib/marketing-audience-line.js?v=audit1307-20261109a"></script>
   <script src="/lib/social-standard/schedule-social.js?v=q2115-20261214a"></script>
   <script src="/lib/social-standard/social-panel.js?v=final-20261108a"></script>
-  <script src="/lib/marketing-schedule-list.js?v=q1229-20261229"></script>
-  <script src="/lib/marketing-schedule.js?v=q1229-20261229"></script>
+  <script src="/lib/marketing-schedule-list.js?v=q2055-20261215a"></script>
+  <script src="/lib/marketing-schedule.js?v=q2230-20261214a"></script>
   <script src="/lib/marketing-sqs-cycles.js?v=free-20261111a"></script>
-<script src="/lib/marketing-channel-defs.js?v=q1229-20261229"></script>
+<script src="/lib/marketing-channel-defs.js?v=q1550-20261215a"></script>
 <script src="/lib/marketing-channels-tile.js?v=q2055-20261215a"></script>
 <script src="/lib/marketing-service-mix.js?v=q1550-20261215a"></script>
 <script src="/lib/marketing-overview-tiles.js?v=q2055-20261215a"></script>
@@ -7845,7 +7845,7 @@
         <span class="aigeo-nav-icon">💸</span>
         <span>Pipeline &amp; Funnel</span>
       </button>
-      <button class="aigeo-nav-item" data-panel="strategy" title="Strategy &amp; KPIs — 2026–27 operating scorecard, quarter actions, fill, plans and beginners conversion.">
+      <button class="aigeo-nav-item" data-panel="strategy" title="Strategy &amp; KPIs — Oct–Sep FY operating scorecard, quarter actions, fill, plans and beginners conversion.">
         <span class="aigeo-nav-icon">🧭</span>
         <span>Strategy &amp; Actions</span>
       </button>
@@ -8789,7 +8789,7 @@
           .rf-tier-spark-empty { font-size: 0.78rem; color: #cbd5e1; font-style: italic; text-align: center; padding: 0.6rem 0; }
 
           /* Gross-profit RAG chip (used on tile + sparkline cards). 
-             Numbers are the GP margin per tier from the 2026 Booking Sheet. 
+             Numbers are the GP margin per tier from the latest Booking Sheet. 
              green >= 80%, amber 50-79%, red < 50%. */
           .rf-gp-chip { display: inline-block; font-size: 0.7rem; font-weight: 800; padding: 0.12rem 0.5rem; border-radius: 999px; margin-left: 0.45rem; letter-spacing: 0.03em; vertical-align: middle; cursor: help; }
           .rf-gp-green   { background: rgba(16, 185, 129, 0.35); color: #d1fae5; border: 1px solid rgba(16, 185, 129, 0.75); }
@@ -9355,7 +9355,7 @@
                 <tr>
                   <th title="Revenue tier (Workshops Res, Workshops Non-Res, Courses, 1-2-1 & Services, Hire/Commercial, Academy). The badge after the name is the strategic role: Workhorse = scale this; Retention engine = keeps customers warm even if low margin; Workhorse but vulnerable = good margin but lumpy; Conversion bottleneck = high margin trapped behind a weak funnel; High-margin time = time-traded, premium.">Tier · strategic role</th>
                   <th class="num" title="Gross profit percentage for the tier (Revenue − cost of goods/time / Revenue). Coloured RAG: Green ≥ 70%, Amber 50–69%, Red < 50%. TOTAL row shows the business-wide BLENDED GP% = sum(YTD GP) / sum(YTD Rev).">GP %</th>
-                  <th class="num" title="Year-to-date GROSS REVENUE for this tier (everything customers paid you so far in 2026).">YTD Rev</th>
+                  <th class="num" title="Year-to-date GROSS REVENUE for this tier (everything customers paid you so far this calendar year).">YTD Rev</th>
                   <th class="num" title="Year-to-date GROSS PROFIT for this tier — what you actually keep after costs (YTD Rev × GP%).">YTD GP</th>
                   <th class="num" title="Projected revenue for the full year, based on YTD run-rate × (12 / months elapsed). Lets you see the revenue side of the same projection that drives the Annualised GP column next to it.">Annualised Rev</th>
                   <th class="num" title="Projected gross profit for the full year, based on YTD run-rate × (12 / months elapsed). The number to compare against your £30k–£48k/yr profit target.">Annualised GP</th>
@@ -10689,10 +10689,7 @@
         <div class="rt-section rt-movers" id="rt-movers">
           <h3>Top declines &amp; growth <span class="rt-analysis-pill">RECURRING ONLY</span></h3>
           <p class="rt-sub">Recurring revenue tiers only. Plumbing lines and volatile residential workshops excluded. No inferred &ldquo;NEW launch&rdquo; labels.</p>
-          <div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.8rem;">
-            <label class="rt-toggle"><input type="radio" name="rt-findings-window" value="2024->2025"> 2024 &rarr; 2025</label>
-            <label class="rt-toggle"><input type="radio" name="rt-findings-window" value="2025->2026" checked> 2025 &rarr; 2026</label>
-          </div>
+          <div id="rt-findings-window-mount" style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.8rem;"></div>
           <div class="rt-findings-grid">
             <div class="rt-findings-card"><h4>Top 5 declining products</h4><div id="rt-findings-products-decline"><div class="rt-loading">Loading&hellip;</div></div></div>
             <div class="rt-findings-card"><h4>Top 5 declining pages</h4><div id="rt-findings-pages-decline"><div class="rt-loading">Loading&hellip;</div></div></div>
@@ -10764,7 +10761,7 @@
           <div class="rt-table-scroll"><table class="rt-table rt-striped" id="rt-funding-table"></table></div>
         </details>
 
-        <script type="module" src="/lib/revenue-truth-controller.mjs?v=q1225-20261213d"></script>
+        <script type="module" src="/lib/revenue-truth-controller.mjs?v=y2027-rollover-20270101"></script>
       </section>
 
       <!-- Scenario Planning retired (6 Nov 2026, Stage 5): not in the nav, never shown, its scripts do not start.
@@ -91649,7 +91646,7 @@ Confidence: ${c}`;
         }
         const a = body?.academy || {};
         debugLog(
-          `[Global Run] [Academy refresh] OK — trials ${a.current_trials ?? '—'} · ${a.current_paid ?? ((Number(a.current_annual) || 0) + (Number(a.current_monthly) || 0))} Paid Academy members (${a.current_annual ?? '—'} annual · ${a.current_monthly ?? '—'} monthly) · active 7d ${a.active_users_7d ?? '—'}`,
+          `[Global Run] [Academy refresh] OK — trials ${a.current_trials ?? '—'} · ${a.paid_total ?? ((Number(a.annual_paid) || 0) + (Number(a.monthly_paid) || 0))} Paid Academy members (${a.annual_paid ?? a.current_annual ?? '—'} annual · ${a.monthly_paid ?? '—'} monthly) · active 7d ${a.active_users_7d ?? '—'}`,
           'success'
         );
         return body;
@@ -107311,7 +107308,7 @@ Confidence: ${c}`;
       const convPct = f.trials_started_90d > 0 ? Math.round((f.trial_conversions_90d / f.trials_started_90d) * 1000) / 10 : 0;
       const convRag = convPct >= 10 ? 'up' : (convPct >= 5 ? null : 'down');
       host.innerHTML = [
-        rfAcademyKpiTile('Paid Academy members', c.paying_members || 0, `${c.paying_annual || 0} annual · ${c.paying_monthly || 0} monthly · ARR £${rfFmtNum(Math.round(c.arr_gbp || 0))} · GP £${rfFmtNum(Math.round(c.annual_gp_gbp || 0))}/yr`),
+        rfAcademyKpiTile('Paid Academy members', c.paying_members || 0, `${c.paying_annual ?? 0} annual · ${c.paying_monthly ?? 0} monthly · ARR £${rfFmtNum(Math.round(c.arr_gbp || 0))}`),
         rfAcademyKpiTile('Active trials right now', c.active_trials || 0, `${f.trials_started_30d || 0} started in last 30d${trialTrend === 'down' ? ' — top-of-funnel is shrinking' : ''}`, trialTrend),
         rfAcademyKpiTile('Trial → paid (90d)', `${convPct.toFixed(1)}%`, `${f.trial_conversions_90d || 0} of ${f.trials_started_90d || 0} trials · ${convRag === 'up' ? 'above 10% benchmark' : (convRag === 'down' ? 'below 5% — fix the trial' : 'close to 5-10% baseline')}`, convRag),
         rfAcademyKpiTile('Trial → paid (90d, new)', f.new_paying_90d || 0, `${f.direct_signups_90d || 0} direct (skip-trial) · annual + monthly · ${f.cancellations_90d || 0} cancelled · ${f.invoice_failures_90d || 0} failed payments`, (f.cancellations_90d || 0) > 2 ? 'down' : null)
